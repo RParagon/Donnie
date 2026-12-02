@@ -5530,9 +5530,15 @@ impl<'a> Lower<'a> {
         if !fits(mesh) {
             mesh.max_vertices = mesh.max_vertices.min(threads);
             mesh.max_primitives = mesh.max_primitives.min(threads);
-            // shortcut: outputs past the cap even at the lane count are
-            // still emitted with the lower maxima (drivers take them);
-            // refuse them here if one hangs.
+            // Saídas além do limite mesmo na contagem de lanes (71 programas
+            // do título: 128 lanes, 65 a 71 escalares por vértice) ficam na
+            // contagem de lanes: uma menor perderia os vértices das lanes
+            // além dela, que os meshlets do título usam. Um programa assim é
+            // só um molde: o pipeline o recebe ligado ao seu programa de
+            // pixel, sem as saídas que este nunca lê (`mesh_link`, ligado por
+            // padrão), e cabe.
+            // shortcut: com `DONNIE_MESH_LINK=0`, ou num par que nem ligado
+            // cabe, o host recebe o próprio molde (o validador o recusa).
             // Experiment (`DONNIE_MESH_OUTPUT_STRICT=1`): they are refused.
             if !fits(mesh) && std::env::var_os("DONNIE_MESH_OUTPUT_STRICT").is_some() {
                 return Err("a mesh shader whose outputs pass the host's 32 KiB");

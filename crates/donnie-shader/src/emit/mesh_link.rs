@@ -9,9 +9,26 @@ use super::{
 use crate::dxbc::u32_at;
 use crate::{Container, FourCC, ShaderError};
 
-/// Enable linking for oversized mesh shaders.
+/// Se um programa mesh grande demais é ligado ao seu programa de pixel:
+/// ligado por padrão, `DONNIE_MESH_LINK=0` desliga.
+///
+/// O título declara 71 programas mesh (pele dos pedestres, fogo, respingos,
+/// decalques, espelhos) de 128 vértices com 65 a 71 escalares. O compilador
+/// dele conta um de 16 bits como dois bytes; o D3D12 conta todos como quatro,
+/// e eles passam dos 32 KiB de saídas: o validador os recusa, e o que um
+/// driver faz além do limite é problema dele (a AMD aceita; os "device
+/// removed 0x887A0006" do painel vêm só de NVIDIA e Intel). Os máximos não
+/// podem baixar: a lane n escreve o vértice n do meshlet do título, que tem
+/// até 128 vértices. O que pode sair é o que o programa de pixel do pipeline
+/// nunca lê, e os 85 pares que o título faz com esses programas cabem assim.
+/// Padrão e teste portados de Darner (tyr0nsur/Darner,
+/// `crates/darner-shader/src/emit/mesh_link.rs`, #4672), GPL-3.0.
 pub fn mesh_link_enabled() -> bool {
-    std::env::var_os("DONNIE_MESH_LINK").is_some_and(|v| v == "1")
+    link_enabled(std::env::var_os("DONNIE_MESH_LINK").as_deref())
+}
+
+fn link_enabled(setting: Option<&std::ffi::OsStr>) -> bool {
+    setting.is_none_or(|v| v != "0")
 }
 
 /// Whether a translated mesh template needs its pixel signature before PSO creation.
@@ -138,4 +155,20 @@ fn link_outputs(shader: &mut Shader, inputs: &[SigElement]) {
     let vertex = prune(&mut shader.outputs);
     let primitive = prune(&mut shader.prims);
     shader.m.link_signature_ops(&vertex, &primitive, &[]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::link_enabled;
+    use std::ffi::OsStr;
+
+    /// Ligado a menos que `DONNIE_MESH_LINK=0`; quem punha `1` quando era
+    /// opcional continua com o que tinha.
+    #[test]
+    fn linking_is_on_unless_turned_off() {
+        assert!(link_enabled(None));
+        assert!(link_enabled(Some(OsStr::new("1"))));
+        assert!(link_enabled(Some(OsStr::new(""))));
+        assert!(!link_enabled(Some(OsStr::new("0"))));
+    }
 }
