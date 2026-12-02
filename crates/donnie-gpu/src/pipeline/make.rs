@@ -1764,6 +1764,19 @@ fn drained() {
     super::library::save(false);
 }
 
+/// A pilha de cada thread que monta pipelines: 32 MiB (`DONNIE_PIPELINE_STACK_MB`, pelo menos 8). Com os
+/// 2 MiB padrão do Rust, um programa com muitos laços aninhados estourava a pilha na tradução e derrubava
+/// o jogo inteiro (Whiplash-NVIDIA `worker_stack`, GPL-3.0). Só espaço de endereços reservado: a memória
+/// usada de verdade continua a mesma.
+fn worker_stack() -> usize {
+    const WORKER_STACK: usize = 32 << 20;
+    std::env::var("DONNIE_PIPELINE_STACK_MB")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|mb| *mb >= 8)
+        .map_or(WORKER_STACK, |mb| mb << 20)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2485,15 +2498,3 @@ mod tests {
     }
 }
 
-/// A pilha de cada thread que monta pipelines: 32 MiB (`DONNIE_PIPELINE_STACK_MB`, pelo menos 8). Com os
-/// 2 MiB padrão do Rust, um programa com muitos laços aninhados estourava a pilha na tradução e derrubava
-/// o jogo inteiro (Whiplash-NVIDIA `worker_stack`, GPL-3.0). Só espaço de endereços reservado: a memória
-/// usada de verdade continua a mesma.
-fn worker_stack() -> usize {
-    const WORKER_STACK: usize = 32 << 20;
-    std::env::var("DONNIE_PIPELINE_STACK_MB")
-        .ok()
-        .and_then(|v| v.trim().parse::<usize>().ok())
-        .filter(|mb| *mb >= 8)
-        .map_or(WORKER_STACK, |mb| mb << 20)
-}
