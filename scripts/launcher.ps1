@@ -1,9 +1,9 @@
-# sixmoon's launcher: the window a double click on sixmoon.exe opens (`sixmoon launcher`, which
+# donnie's launcher: the window a double click on donnie.exe opens (`donnie launcher`, which
 # writes this script out and runs it with Windows PowerShell's WPF). Play, every setting of the F1
-# menu (taken from the program itself: `sixmoon launcher-data`), the controls, the settings
+# menu (taken from the program itself: `donnie launcher-data`), the controls, the settings
 # recommended for this PC, preloading the shaders, the saves, the downloads the game can use,
-# the logs, installing sixmoon as an app of this PC, and the project's page. Portuguese (Brazil),
-# English and Spanish. Nothing here is from any game: the pictures are sixmoon's own art.
+# the logs, installing donnie as an app of this PC, and the project's page. Portuguese (Brazil),
+# English and Spanish. Nothing here is from any game: the pictures are donnie's own art.
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Pictures = '',
@@ -68,8 +68,8 @@ function Write-Setting([string]$Var, [string]$Value) {
     [IO.File]::WriteAllLines($file, $lines, [Text.UTF8Encoding]::new($false))
 }
 
-# A file of sixmoon's folder (%LOCALAPPDATA%\sixmoon), made first on a PC that has none yet, in
-# UTF-8 without a byte order mark (Set-Content's UTF8 writes one, and sixmoon read a path that
+# A file of donnie's folder (%LOCALAPPDATA%\donnie), made first on a PC that has none yet, in
+# UTF-8 without a byte order mark (Set-Content's UTF8 writes one, and donnie read a path that
 # began with it: the game picked here was not found).
 function Write-HomeFile([string]$Name, [string]$Text) {
     if (-not (Test-Path -LiteralPath $Data.home)) { New-Item -ItemType Directory -Force -Path $Data.home | Out-Null }
@@ -87,8 +87,8 @@ function Get-Setting([string]$Var) {
 function Get-LangIndex {
     $s = Read-Settings
     $l = ''
-    if ($s.Contains('SIXMOON_MENU_UI_LANG') -and $s['SIXMOON_MENU_UI_LANG']) { $l = $s['SIXMOON_MENU_UI_LANG'] }
-    elseif ($s.Contains('SIXMOON_MENU_LANG') -and $s['SIXMOON_MENU_LANG']) { $l = $s['SIXMOON_MENU_LANG'] }
+    if ($s.Contains('DONNIE_MENU_UI_LANG') -and $s['DONNIE_MENU_UI_LANG']) { $l = $s['DONNIE_MENU_UI_LANG'] }
+    elseif ($s.Contains('DONNIE_MENU_LANG') -and $s['DONNIE_MENU_LANG']) { $l = $s['DONNIE_MENU_LANG'] }
     else { $l = (Get-UICulture).Name }
     if ($l -like 'pt*') { return 0 }
     if ($l -like 'es*') { return 2 }
@@ -117,24 +117,24 @@ $script:Words = @{
     KeysWhere     = @('As teclas ficam em {0}. Trocar aqui vale na próxima vez que o jogo abrir.', 'The keys are kept in {0}. A change here applies the next time the game starts.', 'Las teclas se guardan en {0}. Un cambio aquí vale la próxima vez que se abra el juego.')
     MouseTitle    = @('Mouse', 'Mouse', 'Ratón')
     ChecksTitle   = @('Antes de jogar', 'Before you play', 'Antes de jugar')
-    ChecksText    = @('O sixmoon conferiu o que deixa o jogo melhor neste PC e achou o que está abaixo. Resolva primeiro (cada item diz onde fica) ou jogue assim mesmo.', 'sixmoon checked what makes the game run better on this PC and found what is below. Sort it out first (each item says where) or play anyway.', 'sixmoon revisó lo que hace que el juego vaya mejor en este PC y encontró lo de abajo. Resuélvelo primero (cada punto dice dónde) o juega igual.')
+    ChecksText    = @('O donnie conferiu o que deixa o jogo melhor neste PC e achou o que está abaixo. Resolva primeiro (cada item diz onde fica) ou jogue assim mesmo.', 'donnie checked what makes the game run better on this PC and found what is below. Sort it out first (each item says where) or play anyway.', 'donnie revisó lo que hace que el juego vaya mejor en este PC y encontró lo de abajo. Resuélvelo primero (cada punto dice dónde) o juega igual.')
     ChecksPlay    = @('Jogar mesmo assim', 'Play anyway', 'Jugar igual')
     ChecksCancel  = @('Cancelar e resolver', 'Cancel and sort it out', 'Cancelar y resolver')
     ChecksGo      = @('Ir para lá', 'Go there', 'Ir allí')
     ChecksWhere   = @('Onde: {0}', 'Where: {0}', 'Dónde: {0}')
     ChecksImportant = @('Importante', 'Important', 'Importante')
     ChecksTip     = @('Dica', 'Tip', 'Consejo')
-    CkUpdate      = @('Versão nova do sixmoon disponível ({0}): correções e melhorias.', 'A new sixmoon version is out ({0}): fixes and improvements.', 'Hay una versión nueva de sixmoon ({0}): correcciones y mejoras.')
+    CkUpdate      = @('Versão nova do donnie disponível ({0}): correções e melhorias.', 'A new donnie version is out ({0}): fixes and improvements.', 'Hay una versión nueva de donnie ({0}): correcciones y mejoras.')
     CkUpdateWhere = @('Início > Atualizar agora', 'Home > Update now', 'Inicio > Actualizar ahora')
     CkPreload     = @('Os shaders ainda não foram pré-traduzidos: o jogo vai travar a primeira vez que cada efeito aparecer (uns 15 a 20 minutos, uma vez só).', 'The shaders are not preloaded yet: the game will stutter the first time each effect shows (about 15 to 20 minutes, once).', 'Los shaders aún no están pretraducidos: el juego se trabará la primera vez que aparezca cada efecto (unos 15 a 20 minutos, una sola vez).')
     CkPreloadWhere = @('Início > Pré-traduzir shaders', 'Home > Preload shaders', 'Inicio > Pretraducir shaders')
-    CkCopy        = @('A sua cópia do jogo não é a versão que o sixmoon conhece (v1.0.2.1): pode não abrir ou ter erros.', 'Your copy of the game is not the build sixmoon knows (v1.0.2.1): it may not start or may have errors.', 'Tu copia del juego no es la versión que sixmoon conoce (v1.0.2.1): puede no abrir o tener errores.')
+    CkCopy        = @('A sua cópia do jogo não é a versão que o donnie conhece (v1.0.2.1): pode não abrir ou ter erros.', 'Your copy of the game is not the build donnie knows (v1.0.2.1): it may not start or may have errors.', 'Tu copia del juego no es la versión que donnie conoce (v1.0.2.1): puede no abrir o tener errores.')
     CkCopyWhere   = @('Início > Sua cópia do jogo', 'Home > Your copy of the game', 'Inicio > Tu copia del juego')
     CkDownload    = @('Falta baixar: {0}.', 'Not downloaded yet: {0}.', 'Falta descargar: {0}.')
     CkDownloadWhere = @('Requisitos > Downloads', 'Requirements > Downloads', 'Requisitos > Descargas')
-    CkMode        = @('Nenhum modo nem configuração recomendada escolhidos: o sixmoon pode estar com opções que não combinam com este PC.', 'No mode and no recommended settings picked: sixmoon may be on settings that do not suit this PC.', 'Ningún modo ni ajustes recomendados elegidos: sixmoon puede tener opciones que no van con este PC.')
+    CkMode        = @('Nenhum modo nem configuração recomendada escolhidos: o donnie pode estar com opções que não combinam com este PC.', 'No mode and no recommended settings picked: donnie may be on settings that do not suit this PC.', 'Ningún modo ni ajustes recomendados elegidos: donnie puede tener opciones que no van con este PC.')
     CkModeWhere   = @('Configurações > Modo (Equilibrado é o recomendado)', 'Settings > Mode (Balanced is the recommended one)', 'Ajustes > Modo (Equilibrado es el recomendado)')
-    CkRam         = @('Este PC tem {0} GB de RAM e o sixmoon pede 32: ligue "Economizar memória" ou use o modo Desempenho, e feche outros programas antes de jogar.', 'This PC has {0} GB of RAM and sixmoon asks for 32: turn on "Save memory" or use the Performance mode, and close other programs before playing.', 'Este PC tiene {0} GB de RAM y sixmoon pide 32: activa "Ahorrar memoria" o usa el modo Rendimiento, y cierra otros programas antes de jugar.')
+    CkRam         = @('Este PC tem {0} GB de RAM e o donnie pede 32: ligue "Economizar memória" ou use o modo Desempenho, e feche outros programas antes de jogar.', 'This PC has {0} GB of RAM and donnie asks for 32: turn on "Save memory" or use the Performance mode, and close other programs before playing.', 'Este PC tiene {0} GB de RAM y donnie pide 32: activa "Ahorrar memoria" o usa el modo Rendimiento, y cierra otros programas antes de jugar.')
     CkRamWhere    = @('Configurações > Modo > Desempenho', 'Settings > Mode > Performance', 'Ajustes > Modo > Rendimiento')
     CkRt          = @('O ray tracing completo (experimental) está ligado: custa muitos fps.', 'Full ray tracing (experimental) is on: it costs a lot of frame rate.', 'El ray tracing completo (experimental) está activado: cuesta muchos fps.')
     CkRtWhere     = @('Configurações > Luz > Ray tracing completo', 'Settings > Light > Full ray tracing', 'Ajustes > Luz > Ray tracing completo')
@@ -144,8 +144,8 @@ $script:Words = @{
     CkKeysWhere   = @('Controles > Teclado e mouse', 'Controls > Mouse and keyboard', 'Controles > Teclado y ratón')
     NavMods       = @('Mods', 'Mods', 'Mods')
     NavNews       = @('Novidades', 'What''s new', 'Novedades')
-    ModsText      = @('Mods são arquivos .dll que o sixmoon carrega ao abrir o jogo, da pasta de mods. Aqui você liga, desliga, adiciona ou tira cada um; vale na próxima vez que o jogo abrir.', 'Mods are .dll files sixmoon loads when the game starts, from the mods folder. Turn each one on or off, add or remove it here; it applies the next time the game starts.', 'Los mods son archivos .dll que sixmoon carga al abrir el juego, desde la carpeta de mods. Aquí activas, desactivas, añades o quitas cada uno; vale la próxima vez que se abra el juego.')
-    ModsWarn      = @('Mods são feitos por outras pessoas: o sixmoon não confere o que eles fazem. Baixe só de quem você confia e passe o arquivo no VirusTotal antes. Use só no modo história.', 'Mods are made by other people: sixmoon does not check what they do. Download only from people you trust and scan the file on VirusTotal first. Use them in story mode only.', 'Los mods los hacen otras personas: sixmoon no revisa lo que hacen. Descarga solo de quien confíes y pasa el archivo por VirusTotal antes. Úsalos solo en el modo historia.')
+    ModsText      = @('Mods são arquivos .dll que o donnie carrega ao abrir o jogo, da pasta de mods. Aqui você liga, desliga, adiciona ou tira cada um; vale na próxima vez que o jogo abrir.', 'Mods are .dll files donnie loads when the game starts, from the mods folder. Turn each one on or off, add or remove it here; it applies the next time the game starts.', 'Los mods son archivos .dll que donnie carga al abrir el juego, desde la carpeta de mods. Aquí activas, desactivas, añades o quitas cada uno; vale la próxima vez que se abra el juego.')
+    ModsWarn      = @('Mods são feitos por outras pessoas: o donnie não confere o que eles fazem. Baixe só de quem você confia e passe o arquivo no VirusTotal antes. Use só no modo história.', 'Mods are made by other people: donnie does not check what they do. Download only from people you trust and scan the file on VirusTotal first. Use them in story mode only.', 'Los mods los hacen otras personas: donnie no revisa lo que hacen. Descarga solo de quien confíes y pasa el archivo por VirusTotal antes. Úsalos solo en el modo historia.')
     ModsInstalled = @('Instalados', 'Installed', 'Instalados')
     ModsNone      = @('Nenhum mod na pasta.', 'No mods in the folder.', 'No hay mods en la carpeta.')
     ModsFolder    = @('Abrir a pasta de mods', 'Open the mods folder', 'Abrir la carpeta de mods')
@@ -158,12 +158,12 @@ $script:Words = @{
     ModRemove     = @('Tirar', 'Remove', 'Quitar')
     ModRemoveAsk  = @('Tirar o mod {0}? Ele vai para a Lixeira.', 'Remove the mod {0}? It goes to the Recycle Bin.', '¿Quitar el mod {0}? Va a la Papelera.')
     ModsCommunity = @('Mods da comunidade', 'Community mods', 'Mods de la comunidad')
-    ModsCommText  = @('Feitos por outras pessoas para a base do sixmoon (VIctory). O sixmoon não traz nem baixa nenhum: abra a página, leia e baixe você mesmo.', 'Made by other people for sixmoon''s base (VIctory). sixmoon carries and downloads none of them: open the page, read it and download it yourself.', 'Hechos por otras personas para la base de sixmoon (VIctory). sixmoon no trae ni descarga ninguno: abre la página, léela y descárgalo tú mismo.')
+    ModsCommText  = @('Feitos por outras pessoas para a base do donnie (Donnie). O donnie não traz nem baixa nenhum: abra a página, leia e baixe você mesmo.', 'Made by other people for donnie''s base (Donnie). donnie carries and downloads none of them: open the page, read it and download it yourself.', 'Hechos por otras personas para la base de donnie (Donnie). donnie no trae ni descarga ninguno: abre la página, léela y descárgalo tú mismo.')
     ModPage       = @('Abrir a página', 'Open the page', 'Abrir la página')
     ModGhst       = @('Menu de trapaças no F4: personagem, veículo e armas. É um .dll: baixe na página e use "Adicionar um mod".', 'A trainer menu on F4: the character, vehicles and weapons. It is a .dll: download it from the page and use "Add a mod".', 'Menú de trucos en F4: personaje, vehículos y armas. Es un .dll: descárgalo de la página y usa "Añadir un mod".')
-    ModMandy      = @('Menu de mods no F5. Vem como xinput1_4.dll, que vai ao lado do sixmoon.exe (não na pasta de mods).', 'A mod menu on F5. It comes as xinput1_4.dll, which goes beside sixmoon.exe (not in the mods folder).', 'Menú de mods en F5. Viene como xinput1_4.dll, que va junto a sixmoon.exe (no en la carpeta de mods).')
+    ModMandy      = @('Menu de mods no F5. Vem como xinput1_4.dll, que vai ao lado do donnie.exe (não na pasta de mods).', 'A mod menu on F5. It comes as xinput1_4.dll, which goes beside donnie.exe (not in the mods folder).', 'Menú de mods en F5. Viene como xinput1_4.dll, que va junto a donnie.exe (no en la carpeta de mods).')
     ModHook       = @('Carregador de scripts .asi, para usar ou criar scripts. Avançado: feito para outro fork, pode precisar de ajustes.', 'A loader of .asi scripts, to use or make scripts. Advanced: made for another fork, it may need work.', 'Cargador de scripts .asi, para usar o crear scripts. Avanzado: hecho para otro fork, puede necesitar ajustes.')
-    NewsText      = @('O que mudou em cada versão do sixmoon, no programa e no launcher.', 'What changed in each version of sixmoon, the program and the launcher.', 'Lo que cambió en cada versión de sixmoon, en el programa y en el launcher.')
+    NewsText      = @('O que mudou em cada versão do donnie, no programa e no launcher.', 'What changed in each version of donnie, the program and the launcher.', 'Lo que cambió en cada versión de donnie, en el programa y en el launcher.')
     NewsAll       = @('Ver todas no GitHub', 'See them all on GitHub', 'Verlas todas en GitHub')
     NewsVersion   = @('Versão {0}', 'Version {0}', 'Versión {0}')
     NewsInstalled = @('instalada', 'installed', 'instalada')
@@ -172,7 +172,7 @@ $script:Words = @{
     NoGame        = @('Nenhuma cópia escolhida ainda.', 'No copy picked yet.', 'Ninguna copia elegida aún.')
     Change        = @('Escolher...', 'Pick...', 'Elegir...')
     Verified      = @('Cópia verificada: build {0}', 'Verified copy: build {0}', 'Copia verificada: build {0}')
-    Unknown       = @('Cópia que o sixmoon não conhece: pode não funcionar.', 'A copy sixmoon does not know: it may not work.', 'Una copia que sixmoon no conoce: puede no funcionar.')
+    Unknown       = @('Cópia que o donnie não conhece: pode não funcionar.', 'A copy donnie does not know: it may not work.', 'Una copia que donnie no conoce: puede no funcionar.')
     PickGame      = @('Escolha o game_scarlett_master.exe do seu dump', 'Pick the game_scarlett_master.exe of your dump', 'Elige el game_scarlett_master.exe de tu dump')
     Shaders       = @('Shaders pré-traduzidos', 'Preloaded shaders', 'Shaders pretraducidos')
     ShadersDone   = @('Feito em {0}. Uma versão nova ou outro driver pode pedir de novo.', 'Done on {0}. A new version or another driver may ask again.', 'Hecho el {0}. Una versión nueva u otro driver puede pedirlo otra vez.')
@@ -180,18 +180,18 @@ $script:Words = @{
     Preload       = @('Pré-traduzir shaders', 'Preload shaders', 'Pretraducir shaders')
     PreloadBusy   = @('Pré-traduzindo... (a janela de progresso mostra quanto falta)', 'Preloading... (the progress window shows the time left)', 'Pretraduciendo... (la ventana de progreso muestra cuánto falta)')
     RecTitle      = @('Configuração recomendada para este PC', 'Recommended settings for this PC', 'Ajustes recomendados para este PC')
-    RecText       = @('O sixmoon leu o seu PC e sugere as configurações de melhor desempenho para ele.', 'sixmoon read your PC and suggests the best-performing settings for it.', 'sixmoon leyó tu PC y sugiere los ajustes de mejor rendimiento para él.')
+    RecText       = @('O donnie leu o seu PC e sugere as configurações de melhor desempenho para ele.', 'donnie read your PC and suggests the best-performing settings for it.', 'donnie leyó tu PC y sugiere los ajustes de mejor rendimiento para él.')
     Apply         = @('Aplicar', 'Apply', 'Aplicar')
     NotNow        = @('Agora não', 'Not now', 'Ahora no')
     Applied       = @('Configuração recomendada aplicada.', 'Recommended settings applied.', 'Ajustes recomendados aplicados.')
-    InstallTitle  = @('Instalar o sixmoon neste PC', 'Install sixmoon on this PC', 'Instalar sixmoon en este PC')
-    InstallText   = @('Atalho no menu Iniciar (e na área de trabalho) e o sixmoon na lista de aplicativos do Windows, de onde dá para desinstalar. Saves e configurações ficam onde estão.', 'A shortcut in the Start menu (and on the desktop) and sixmoon in Windows'' list of apps, where it can be uninstalled. Saves and settings stay where they are.', 'Acceso directo en el menú Inicio (y en el escritorio) y sixmoon en la lista de aplicaciones de Windows, desde donde se puede desinstalar. Las partidas y los ajustes quedan donde están.')
+    InstallTitle  = @('Instalar o donnie neste PC', 'Install donnie on this PC', 'Instalar donnie en este PC')
+    InstallText   = @('Atalho no menu Iniciar (e na área de trabalho) e o donnie na lista de aplicativos do Windows, de onde dá para desinstalar. Saves e configurações ficam onde estão.', 'A shortcut in the Start menu (and on the desktop) and donnie in Windows'' list of apps, where it can be uninstalled. Saves and settings stay where they are.', 'Acceso directo en el menú Inicio (y en el escritorio) y donnie en la lista de aplicaciones de Windows, desde donde se puede desinstalar. Las partidas y los ajustes quedan donde están.')
     Install       = @('Instalar', 'Install', 'Instalar')
     Uninstall     = @('Desinstalar', 'Uninstall', 'Desinstalar')
     Installed     = @('Instalado em {0}', 'Installed in {0}', 'Instalado en {0}')
     DesktopToo    = @('Atalho na área de trabalho também', 'Desktop shortcut too', 'Acceso directo en el escritorio también')
-    InstallDone   = @('Pronto! O sixmoon está no menu Iniciar e na lista de aplicativos. Abra por lá daqui pra frente.', 'Done! sixmoon is in the Start menu and the list of apps. Open it from there from now on.', '¡Listo! sixmoon está en el menú Inicio y en la lista de aplicaciones. Ábrelo desde ahí de ahora en adelante.')
-    Wine          = @('Você está no Linux (Wine/Proton). O sixmoon é feito para Windows e pode não funcionar aqui.', 'You are on Linux (Wine/Proton). sixmoon is made for Windows and may not work here.', 'Estás en Linux (Wine/Proton). sixmoon está hecho para Windows y puede no funcionar aquí.')
+    InstallDone   = @('Pronto! O donnie está no menu Iniciar e na lista de aplicativos. Abra por lá daqui pra frente.', 'Done! donnie is in the Start menu and the list of apps. Open it from there from now on.', '¡Listo! donnie está en el menú Inicio y en la lista de aplicaciones. Ábrelo desde ahí de ahora en adelante.')
+    Wine          = @('Você está no Linux (Wine/Proton). O donnie é feito para Windows e pode não funcionar aqui.', 'You are on Linux (Wine/Proton). donnie is made for Windows and may not work here.', 'Estás en Linux (Wine/Proton). donnie está hecho para Windows y puede no funcionar aquí.')
     Update        = @('Versão nova disponível: {0}', 'New version available: {0}', 'Nueva versión disponible: {0}')
     Download      = @('Baixar', 'Download', 'Descargar')
     ModeTitle     = @('Modo', 'Mode', 'Modo')
@@ -200,7 +200,7 @@ $script:Words = @{
     ModeBalanced  = @('Equilibrado', 'Balanced', 'Equilibrado')
     ModePerform   = @('Desempenho', 'Performance', 'Rendimiento')
     ModeCustom    = @('Personalizado', 'Custom', 'Personalizado')
-    ModeQualityAbout  = @('O máximo de imagem do sixmoon, em qualquer PC: saída 4K com DLAA, Series X, sem economizar memória. Pesado.', 'sixmoon''s best picture, on any PC: 4K output with DLAA, Series X, no memory saving. Heavy.', 'La mejor imagen de sixmoon, en cualquier PC: salida 4K con DLAA, Series X, sin ahorrar memoria. Pesado.')
+    ModeQualityAbout  = @('O máximo de imagem do donnie, em qualquer PC: saída 4K com DLAA, Series X, sem economizar memória. Pesado.', 'donnie''s best picture, on any PC: 4K output with DLAA, Series X, no memory saving. Heavy.', 'La mejor imagen de donnie, en cualquier PC: salida 4K con DLAA, Series X, sin ahorrar memoria. Pesado.')
     ModeBalancedAbout = @('A configuração recomendada para este PC.', 'The settings recommended for this PC.', 'Los ajustes recomendados para este PC.')
     ModePerformAbout  = @('Tudo pelo fps, em qualquer PC: perfil Series S (540p por dentro), DLSS Desempenho, economia de memória e geração de quadros.', 'All for frame rate, on any PC: the Series S profile (540p inside), DLSS Performance, memory saving and frame generation.', 'Todo por los fps, en cualquier PC: perfil Series S (540p por dentro), DLSS Rendimiento, ahorro de memoria y generación de fotogramas.')
     ModeCustomAbout   = @('Você escolhe cada opção abaixo, por sua conta.', 'You pick every setting below, at your own risk.', 'Eliges cada ajuste abajo, por tu cuenta.')
@@ -216,7 +216,7 @@ $script:Words = @{
     Standard      = @('padrão', 'default', 'predeterminado')
     ModeLocked    = @('Travado pelo modo {0}. Para mexer, escolha Personalizado.', 'Locked by the {0} mode. To change it, pick Custom.', 'Bloqueado por el modo {0}. Para cambiarlo, elige Personalizado.')
     UpdateNow     = @('Atualizar agora', 'Update now', 'Actualizar ahora')
-    UpdateText    = @('O sixmoon fecha, baixa a versão nova do GitHub, troca o programa e abre de novo. Saves, configurações e teclas ficam como estão.', 'sixmoon closes, downloads the new version from GitHub, replaces the program and opens again. Saves, settings and keys stay as they are.', 'sixmoon se cierra, descarga la versión nueva de GitHub, cambia el programa y se abre de nuevo. Las partidas, los ajustes y las teclas quedan como están.')
+    UpdateText    = @('O donnie fecha, baixa a versão nova do GitHub, troca o programa e abre de novo. Saves, configurações e teclas ficam como estão.', 'donnie closes, downloads the new version from GitHub, replaces the program and opens again. Saves, settings and keys stay as they are.', 'donnie se cierra, descarga la versión nueva de GitHub, cambia el programa y se abre de nuevo. Las partidas, los ajustes y las teclas quedan como están.')
     WhatsNew      = @('Ver novidades', 'See what is new', 'Ver novedades')
     Restore       = @('Voltar aos padrões', 'Reset to defaults', 'Volver a los predeterminados')
     RestoreAsk    = @('Apagar todas as configurações e voltar aos padrões?', 'Erase every setting and go back to the defaults?', '¿Borrar todos los ajustes y volver a los predeterminados?')
@@ -244,7 +244,7 @@ $script:Words = @{
     ReqWindows    = @('Windows 10 ou 11 de 64 bits', 'Windows 10 or 11, 64-bit', 'Windows 10 u 11 de 64 bits')
     ReqGpu        = @('Placa de vídeo com DirectX 12 (shader model 6.6): NVIDIA RTX recomendada', 'A DirectX 12 graphics card (shader model 6.6): NVIDIA RTX recommended', 'Tarjeta gráfica con DirectX 12 (shader model 6.6): NVIDIA RTX recomendada')
     ReqRam        = @('16 GB de RAM no mínimo, 32 GB recomendados', '16 GB of RAM at least, 32 GB recommended', '16 GB de RAM como mínimo, 32 GB recomendados')
-    ReqDump       = @('O seu próprio dump do jogo (não vem com o sixmoon)', 'Your own dump of the game (not included with sixmoon)', 'Tu propio dump del juego (no viene con sixmoon)')
+    ReqDump       = @('O seu próprio dump do jogo (não vem com o donnie)', 'Your own dump of the game (not included with donnie)', 'Tu propio dump del juego (no viene con donnie)')
     ThisPc        = @('Este PC: {0} · {1} GB de RAM · {2} ({3} GB)', 'This PC: {0} · {1} GB of RAM · {2} ({3} GB)', 'Este PC: {0} · {1} GB de RAM · {2} ({3} GB)')
     DlTitle       = @('Downloads opcionais', 'Optional downloads', 'Descargas opcionales')
     DlDlss        = @('NVIDIA DLSS e geração de quadros (Streamline)', 'NVIDIA DLSS and frame generation (Streamline)', 'NVIDIA DLSS y generación de fotogramas (Streamline)')
@@ -271,12 +271,12 @@ $script:Words = @{
     Shortcut      = @('Criar atalho na área de trabalho', 'Make a desktop shortcut', 'Crear acceso directo en el escritorio')
     ShortcutMenu  = @('Criar atalho no menu Iniciar', 'Make a Start menu shortcut', 'Crear acceso directo en el menú Inicio')
     PlayLinks     = @('Jogar direto, sem o launcher', 'Play straight away, without the launcher', 'Jugar directo, sin el launcher')
-    PlayLinksText = @('Atalhos que abrem o jogo na hora, com as configurações que você salvou aqui (o mesmo que "sixmoon.exe play"). Não fazem o backup automático do save antes de jogar.', 'Shortcuts that open the game at once, with the settings you saved here (the same as "sixmoon.exe play"). They do not make the automatic save backup before playing.', 'Accesos directos que abren el juego al instante, con los ajustes que guardaste aquí (lo mismo que "sixmoon.exe play"). No hacen la copia automática de la partida antes de jugar.')
+    PlayLinksText = @('Atalhos que abrem o jogo na hora, com as configurações que você salvou aqui (o mesmo que "donnie.exe play"). Não fazem o backup automático do save antes de jogar.', 'Shortcuts that open the game at once, with the settings you saved here (the same as "donnie.exe play"). They do not make the automatic save backup before playing.', 'Accesos directos que abren el juego al instante, con los ajustes que guardaste aquí (lo mismo que "donnie.exe play"). No hacen la copia automática de la partida antes de jugar.')
     PlayLinksLater = @('Disponível depois de pré-traduzir os shaders (na Início ou aqui em cima).', 'There once the shaders are preloaded (on Home or above here).', 'Disponible después de pretraducir los shaders (en Inicio o aquí arriba).')
-    PlayLinkName  = @('sixmoon - jogar direto', 'sixmoon - play now', 'sixmoon - jugar directo')
+    PlayLinkName  = @('donnie - jogar direto', 'donnie - play now', 'donnie - jugar directo')
     ShortcutDone  = @('Atalho criado.', 'Shortcut made.', 'Acceso directo creado.')
-    AboutText     = @('O sixmoon roda o executável do próprio jogo do seu dump de Xbox Series direto no Windows, sem emular processador: os pedidos do console viram os do Windows e os shaders da placa do console são traduzidos para a do PC. Código aberto (GPL-3.0). Nada do jogo vem junto: você usa a sua cópia.', 'sixmoon runs the game''s own executable from your Xbox Series dump straight on Windows, with no CPU emulation: the console''s calls become Windows'' and the console GPU''s shaders are translated for the PC''s. Open source (GPL-3.0). Nothing of the game comes with it: you use your own copy.', 'sixmoon ejecuta el ejecutable del propio juego de tu dump de Xbox Series directamente en Windows, sin emular el procesador: las llamadas de la consola se vuelven las de Windows y los shaders de la GPU de la consola se traducen a la del PC. Código abierto (GPL-3.0). Nada del juego viene incluido: usas tu propia copia.')
-    Credits       = @('Feito por srmoon. Base: foxhound / VIctory e seus colaboradores (GPL-3.0).', 'Made by srmoon. Based on foxhound / VIctory and their contributors (GPL-3.0).', 'Hecho por srmoon. Basado en foxhound / VIctory y sus colaboradores (GPL-3.0).')
+    AboutText     = @('O donnie roda o executável do próprio jogo do seu dump de Xbox Series direto no Windows, sem emular processador: os pedidos do console viram os do Windows e os shaders da placa do console são traduzidos para a do PC. Código aberto (GPL-3.0). Nada do jogo vem junto: você usa a sua cópia.', 'donnie runs the game''s own executable from your Xbox Series dump straight on Windows, with no CPU emulation: the console''s calls become Windows'' and the console GPU''s shaders are translated for the PC''s. Open source (GPL-3.0). Nothing of the game comes with it: you use your own copy.', 'donnie ejecuta el ejecutable del propio juego de tu dump de Xbox Series directamente en Windows, sin emular el procesador: las llamadas de la consola se vuelven las de Windows y los shaders de la GPU de la consola se traducen a la del PC. Código abierto (GPL-3.0). Nada del juego viene incluido: usas tu propia copia.')
+    Credits       = @('Feito por srmoon. Base: donnie / Donnie e seus colaboradores (GPL-3.0).', 'Made by srmoon. Based on donnie / Donnie and their contributors (GPL-3.0).', 'Hecho por srmoon. Basado en donnie / Donnie y sus colaboradores (GPL-3.0).')
     Version       = @('Versão {0}', 'Version {0}', 'Versión {0}')
     Releases      = @('Versões e novidades', 'Releases and news', 'Versiones y novedades')
     GameClosed    = @('O jogo fechou com um erro (código {0}). Os logs mostram o motivo.', 'The game closed with an error (code {0}). The logs say why.', 'El juego se cerró con un error (código {0}). Los logs dicen por qué.')
@@ -291,20 +291,20 @@ $script:Words = @{
     CauseRam      = @('A memória RAM encheu e o Windows passou a usar o disco no lugar. Feche programas pesados, ou em Configurações ligue "Economizar memória" no Alto (com o Resizable BAR ligado).', 'The RAM filled up and Windows used the disk in its place. Close heavy programs, or in Settings set "Save memory" to High (with Resizable BAR on).', 'La RAM se llenó y Windows usó el disco en su lugar. Cierra programas pesados, o en Ajustes pon "Ahorrar memoria" en Alto (con Resizable BAR activado).')
     CauseCard     = @('Outros programas estavam usando muita memória da placa de vídeo (OBS, navegador, Discord com vídeo). Feche o que não precisa enquanto joga.', 'Other programs were using a lot of the graphics card''s memory (OBS, a browser, Discord with video). Close what you don''t need while you play.', 'Otros programas usaban mucha memoria de la tarjeta gráfica (OBS, navegador, Discord con video). Cierra lo que no necesites mientras juegas.')
     RepWhat       = @('O QUE VAI JUNTO', 'WHAT IS SENT', 'QUÉ SE ENVÍA')
-    RepWhat1      = @('O log da última vez que o jogo rodou: o que o sixmoon fez, a placa de vídeo, a memória e a versão do Windows.', 'The log of the last time the game ran: what sixmoon did, the graphics card, the memory and the Windows version.', 'El log de la última vez que se ejecutó el juego: qué hizo sixmoon, la tarjeta gráfica, la memoria y la versión de Windows.')
+    RepWhat1      = @('O log da última vez que o jogo rodou: o que o donnie fez, a placa de vídeo, a memória e a versão do Windows.', 'The log of the last time the game ran: what donnie did, the graphics card, the memory and the Windows version.', 'El log de la última vez que se ejecutó el juego: qué hizo donnie, la tarjeta gráfica, la memoria y la versión de Windows.')
     RepWhat2      = @('Seu nome de usuário do Windows e o nome do PC são tirados do log antes de sair.', 'Your Windows user name and the PC''s name are taken out of the log before it leaves.', 'Tu nombre de usuario de Windows y el nombre del PC se quitan del log antes de salir.')
     RepWhat3      = @('Só o que você escrever abaixo vai junto. Seus saves e arquivos não.', 'Only what you write below goes with it. Not your saves or files.', 'Solo lo que escribas abajo va con él. Tus partidas y archivos no.')
     RepNote       = @('O que aconteceu? (opcional)', 'What happened? (optional)', '¿Qué pasó? (opcional)')
     RepContact    = @('Seu nome no Discord, para a gente te responder (opcional)', 'Your Discord name, so we can answer you (optional)', 'Tu nombre en Discord, para poder responderte (opcional)')
     RepSend       = @('Enviar log', 'Send the log', 'Enviar el log')
     RepSave       = @('Salvar o log na área de trabalho', 'Save the log on the desktop', 'Guardar el log en el escritorio')
-    RepSaveText   = @('Isso salva o log já limpo na sua área de trabalho. Depois mande o arquivo no Discord do sixmoon.', 'This saves the cleaned log on your desktop. Then send the file on the sixmoon Discord.', 'Esto guarda el log ya limpio en tu escritorio. Luego envía el archivo en el Discord de sixmoon.')
+    RepSaveText   = @('Isso salva o log já limpo na sua área de trabalho. Depois mande o arquivo no Discord do donnie.', 'This saves the cleaned log on your desktop. Then send the file on the donnie Discord.', 'Esto guarda el log ya limpio en tu escritorio. Luego envía el archivo en el Discord de donnie.')
     RepLater      = @('Agora não', 'Not now', 'Ahora no')
     RepWorking    = @('Preparando e enviando o log...', 'Getting the log ready and sending it...', 'Preparando y enviando el log...')
     RepSaving     = @('Preparando o log...', 'Getting the log ready...', 'Preparando el log...')
     RepSent       = @('Enviado! Obrigado. Código do envio: {0} (se for falar com o srmoon, diga esse código).', 'Sent! Thank you. Report code: {0} (say it if you talk to srmoon).', '¡Enviado! Gracias. Código del envío: {0} (dilo si hablas con srmoon).')
-    RepFailed     = @('Não deu para enviar ({0}). O log foi salvo na área de trabalho: mande o arquivo no Discord do sixmoon.', 'It could not be sent ({0}). The log was saved on the desktop: send the file on the sixmoon Discord.', 'No se pudo enviar ({0}). El log se guardó en el escritorio: envía el archivo en el Discord de sixmoon.')
-    RepSaved      = @('Salvo na área de trabalho: {0}. Mande esse arquivo no Discord do sixmoon.', 'Saved on the desktop: {0}. Send that file on the sixmoon Discord.', 'Guardado en el escritorio: {0}. Envía ese archivo en el Discord de sixmoon.')
+    RepFailed     = @('Não deu para enviar ({0}). O log foi salvo na área de trabalho: mande o arquivo no Discord do donnie.', 'It could not be sent ({0}). The log was saved on the desktop: send the file on the donnie Discord.', 'No se pudo enviar ({0}). El log se guardó en el escritorio: envía el archivo en el Discord de donnie.')
+    RepSaved      = @('Salvo na área de trabalho: {0}. Mande esse arquivo no Discord do donnie.', 'Saved on the desktop: {0}. Send that file on the donnie Discord.', 'Guardado en el escritorio: {0}. Envía ese archivo en el Discord de donnie.')
     RepNoNet      = @('sem conexão com a internet', 'no internet connection', 'sin conexión a internet')
     RepNoLog      = @('Ainda não há log: jogue uma vez primeiro.', 'There is no log yet: play once first.', 'Aún no hay log: juega una vez primero.')
     RepWhen       = @('Log de {0}', 'Log of {0}', 'Log del {0}')
@@ -318,7 +318,7 @@ function Tx([string]$Key) { return $Words[$Key][$Lang] }
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="sixmoon" Width="1180" Height="760" MinWidth="980" MinHeight="620"
+        Title="donnie" Width="1180" Height="760" MinWidth="980" MinHeight="620"
         WindowStartupLocation="CenterScreen" Background="#0E0B1A" Foreground="#EDE7FF"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
   <Window.Resources>
@@ -507,7 +507,7 @@ function Show-Toast([string]$Text) {
 }
 
 function Ask([string]$Text) {
-    $r = [Windows.MessageBox]::Show($Win, $Text, 'sixmoon', 'YesNo', 'Question')
+    $r = [Windows.MessageBox]::Show($Win, $Text, 'donnie', 'YesNo', 'Question')
     return ($r -eq 'Yes')
 }
 
@@ -521,11 +521,11 @@ function Open-Url([string]$Url) { Start-Process $Url }
 # ---------------------------------------------------------------- running things -----------------
 
 function Test-GameRunning {
-    return [bool](Get-Process -Name 'sixmoon' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.Path -and $_.MainWindowTitle -like '*sixmoon*' })
+    return [bool](Get-Process -Name 'donnie' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.Path -and $_.MainWindowTitle -like '*donnie*' })
 }
 
-function Start-Sixmoon([string[]]$Arguments, [string]$Kind) {
-    $style = if ((Get-Setting 'SIXMOON_SHOW_CONSOLE') -eq '1') { 'Normal' } else { 'Hidden' }
+function Start-Donnie([string[]]$Arguments, [string]$Kind) {
+    $style = if ((Get-Setting 'DONNIE_SHOW_CONSOLE') -eq '1') { 'Normal' } else { 'Hidden' }
     $script:Running = Start-Process -FilePath $Exe -ArgumentList $Arguments -WindowStyle $style -PassThru
     $script:RunningKind = $Kind
     Show-Page $script:Current
@@ -553,7 +553,7 @@ $watch.Start()
 function Backup-Save([string]$Prefix = 'save') {
     $from = $Data.data
     if (-not $from -or -not (Test-Path -LiteralPath (Join-Path $from 'saves'))) { return $null }
-    $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'sixmoon saves'
+    $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'donnie saves'
     $to = Join-Path $root ("{0}-{1}" -f $Prefix, (Get-Date -Format 'yyyyMMdd-HHmmss'))
     foreach ($part in 'saves', 'storage') {
         $src = Join-Path $from $part
@@ -563,7 +563,7 @@ function Backup-Save([string]$Prefix = 'save') {
 }
 
 function Get-Backups {
-    $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'sixmoon saves'
+    $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'donnie saves'
     if (-not (Test-Path -LiteralPath $root)) { return @() }
     return @(Get-ChildItem -LiteralPath $root -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'saves') } | Sort-Object LastWriteTime -Descending)
 }
@@ -575,17 +575,17 @@ function Invoke-Play([switch]$Anyway) {
         $checks = @(Get-PlayChecks)
         if ($checks.Count -gt 0) { $script:Checks = $checks; Show-Page 'checks'; return }
     }
-    if ((Get-Setting 'SIXMOON_LAUNCHER_BACKUP') -eq '1') {
+    if ((Get-Setting 'DONNIE_LAUNCHER_BACKUP') -eq '1') {
         Backup-Save 'auto' | Out-Null
         $autos = @(Get-Backups | Where-Object { $_.Name -like 'auto-*' })
         if ($autos.Count -gt 10) { $autos | Select-Object -Skip 10 | Remove-Item -Recurse -Force }
     }
-    Start-Sixmoon @('play') 'play'
+    Start-Donnie @('play') 'play'
     $Win.WindowState = 'Minimized'
 }
 
-# The update: `sixmoon update` starts the updater on its own, and this window closes so that it
-# can replace the program (it waits for every sixmoon.exe of the folder to end).
+# The update: `donnie update` starts the updater on its own, and this window closes so that it
+# can replace the program (it waits for every donnie.exe of the folder to end).
 function Invoke-Update {
     if ($script:Running -or (Test-GameRunning)) { Show-Toast (Tx 'CloseGame'); return }
     $code = @('pt-BR', 'en', 'es')[$Lang]
@@ -593,11 +593,11 @@ function Invoke-Update {
     $Win.Close()
 }
 
-function Invoke-Preload { if (-not $script:Running) { Start-Sixmoon @('play', '--preload', '--preload-only') 'preload' } }
+function Invoke-Preload { if (-not $script:Running) { Start-Donnie @('play', '--preload', '--preload-only') 'preload' } }
 
 function Set-Recommended {
     foreach ($pair in $Data.menu.recommended) { Write-Setting $pair[0] $pair[1] }
-    Write-Setting 'SIXMOON_PRESET' 'balanced'
+    Write-Setting 'DONNIE_PRESET' 'balanced'
     Write-HomeFile 'recommended' 'offered by the launcher'
     $script:Data = Get-LauncherData
     Show-Toast (Tx 'Applied')
@@ -614,13 +614,13 @@ function Step-Setting($State, [int]$Delta) {
     $n = $State.Values.Count
     $next = ($State.Index + $Delta + $n) % $n
     $value = [string]$State.Values[$next][0]
-    if ($State.Var -eq 'SIXMOON_BVH_BUILDER' -and $value -eq '1') {
-        $r = [Windows.MessageBox]::Show($Win, ((Tx 'RtConfirm') -replace '`n', [Environment]::NewLine), 'sixmoon', 'YesNo', 'Warning')
+    if ($State.Var -eq 'DONNIE_BVH_BUILDER' -and $value -eq '1') {
+        $r = [Windows.MessageBox]::Show($Win, ((Tx 'RtConfirm') -replace '`n', [Environment]::NewLine), 'donnie', 'YesNo', 'Warning')
         if ($r -ne 'Yes') { return }
     }
     # The memory guard is off only on purpose: the game may then close when memory runs out.
-    if ($State.Var -eq 'SIXMOON_COMMIT_FLOOR_MB' -and $value -eq '0') {
-        $r = [Windows.MessageBox]::Show($Win, ((Tx 'GuardConfirm') -replace '`n', [Environment]::NewLine), 'sixmoon', 'YesNo', 'Warning')
+    if ($State.Var -eq 'DONNIE_COMMIT_FLOOR_MB' -and $value -eq '0') {
+        $r = [Windows.MessageBox]::Show($Win, ((Tx 'GuardConfirm') -replace '`n', [Environment]::NewLine), 'donnie', 'YesNo', 'Warning')
         if ($r -ne 'Yes') { return }
     }
     $State.Index = $next
@@ -806,7 +806,7 @@ function Invoke-Install([bool]$Desktop) {
     $what = @('install'); if ($Desktop) { $what += '--desktop' }
     $p = Start-Process -FilePath $Exe -ArgumentList $what -WindowStyle Hidden -PassThru -Wait
     $script:Data = Get-LauncherData
-    if ($p.ExitCode -eq 0) { [Windows.MessageBox]::Show($Win, (Tx 'InstallDone'), 'sixmoon') | Out-Null }
+    if ($p.ExitCode -eq 0) { [Windows.MessageBox]::Show($Win, (Tx 'InstallDone'), 'donnie') | Out-Null }
     Show-Page $script:Current
 }
 
@@ -821,7 +821,7 @@ function Show-Settings {
     $Page.Children.Add((New-Dim (Tx 'SavedNext'))) | Out-Null
 
     # The modes: Quality, Balanced and Performance lock the picture, light and speed tabs.
-    $mode = [string](Get-Setting 'SIXMOON_PRESET')
+    $mode = [string](Get-Setting 'DONNIE_PRESET')
     $Page.Children.Add((New-Sub (Tx 'ModeTitle'))) | Out-Null
     $Page.Children.Add((New-Dim (Tx 'ModeText'))) | Out-Null
     $grid = New-Object Windows.Controls.Primitives.UniformGrid
@@ -849,7 +849,7 @@ function Show-Settings {
     $locked = @($Data.menu.locked_tabs | ForEach-Object { [int]$_ })
     $modeName = switch ($mode) { 'quality' { Tx 'ModeQuality' } 'balanced' { Tx 'ModeBalanced' } 'performance' { Tx 'ModePerform' } default { '' } }
     foreach ($tab in 0, 1, 2, 4) {
-        $items = @($Data.menu.items | Where-Object { $_.tab -eq $tab -and $_.var -ne 'SIXMOON_PRESET' })
+        $items = @($Data.menu.items | Where-Object { $_.tab -eq $tab -and $_.var -ne 'DONNIE_PRESET' })
         if ($items.Count -eq 0) { continue }
         $isLocked = [bool]$mode -and ($locked -contains $tab)
         $Page.Children.Add((New-Sub ([string]$Data.menu.tabs[$tab][$Lang]))) | Out-Null
@@ -868,7 +868,7 @@ function Show-Settings {
     }
 }
 
-# A mode picked: its settings (computed for this PC by sixmoon) written, and the mode; Custom
+# A mode picked: its settings (computed for this PC by donnie) written, and the mode; Custom
 # only clears the mode, the settings stay as they are for the player to change.
 function Set-Mode([string]$Id) {
     if ($Id) {
@@ -877,11 +877,11 @@ function Set-Mode([string]$Id) {
         # Everything in the tabs a mode locks goes back to its default first (the line taken out
         # of the file: an empty value would unset the switch), then the mode's own values.
         $locked = @($Data.menu.locked_tabs | ForEach-Object { [int]$_ })
-        $reset = @($Data.menu.items | Where-Object { $locked -contains [int]$_.tab -and $_.var -ne 'SIXMOON_PRESET' } | ForEach-Object { [string]$_.var })
+        $reset = @($Data.menu.items | Where-Object { $locked -contains [int]$_.tab -and $_.var -ne 'DONNIE_PRESET' } | ForEach-Object { [string]$_.var })
         Remove-Settings $reset
         foreach ($pair in $preset.values) { Write-Setting ([string]$pair[0]) ([string]$pair[1]) }
     }
-    Write-Setting 'SIXMOON_PRESET' $Id
+    Write-Setting 'DONNIE_PRESET' $Id
     Show-Toast (Tx 'SavedNext')
     Show-Page 'settings'
 }
@@ -1023,25 +1023,25 @@ $Win.Add_PreviewMouseDown({
 
 function Show-Controls {
     $Page.Children.Add((New-Title (Tx 'NavControls'))) | Out-Null
-    $items = @($Data.menu.items | Where-Object { $_.tab -eq 3 -and $_.var -ne 'SIXMOON_MOUSE_SENS' })
+    $items = @($Data.menu.items | Where-Object { $_.tab -eq 3 -and $_.var -ne 'DONNIE_MOUSE_SENS' })
     $c = New-Card
     $first = $true
     foreach ($item in $items) {
         if (-not $first) { $c.Child.Children.Add((New-Separator)) | Out-Null }
         $first = $false
         $refresh = $null
-        if ($item.var -eq 'SIXMOON_MNK') { $refresh = { Show-Page 'controls' } }
+        if ($item.var -eq 'DONNIE_MNK') { $refresh = { Show-Page 'controls' } }
         $c.Child.Children.Add((New-SettingRow $item $refresh)) | Out-Null
     }
     $Page.Children.Add($c) | Out-Null
 
-    if ((Get-Setting 'SIXMOON_MNK') -ne '1') {
+    if ((Get-Setting 'DONNIE_MNK') -ne '1') {
         $c = New-Card '#F472B6'
         $c.Child.Children.Add((New-Text (Tx 'KeysOff') 15 'SemiBold' '#F9A8D4')) | Out-Null
         $Page.Children.Add($c) | Out-Null
         return
     }
-    $sens = $Data.menu.items | Where-Object { $_.var -eq 'SIXMOON_MOUSE_SENS' } | Select-Object -First 1
+    $sens = $Data.menu.items | Where-Object { $_.var -eq 'DONNIE_MOUSE_SENS' } | Select-Object -First 1
     if ($sens) {
         $Page.Children.Add((New-Sub (Tx 'Sens'))) | Out-Null
         $c = New-Card
@@ -1117,11 +1117,11 @@ function Show-Saves {
         if ($to) { Show-Toast ((Tx 'Exported') -f $to); Show-Page 'saves' } else { Show-Toast (Tx 'NoSave') }
     })) | Out-Null
     $r.Children.Add((New-Button (Tx 'OpenSaves') { Open-Path $Data.data })) | Out-Null
-    $r.Children.Add((New-Button (Tx 'OpenExports') { Open-Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'sixmoon saves') })) | Out-Null
+    $r.Children.Add((New-Button (Tx 'OpenExports') { Open-Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'donnie saves') })) | Out-Null
     $c.Child.Children.Add($r) | Out-Null
     $auto = New-Object Windows.Controls.CheckBox; $auto.Content = Tx 'AutoBackup'; $auto.Margin = '0,14,0,0'
-    $auto.IsChecked = ((Get-Setting 'SIXMOON_LAUNCHER_BACKUP') -eq '1')
-    $auto.Add_Click({ Write-Setting 'SIXMOON_LAUNCHER_BACKUP' ($(if ($this.IsChecked) { '1' } else { '' })) })
+    $auto.IsChecked = ((Get-Setting 'DONNIE_LAUNCHER_BACKUP') -eq '1')
+    $auto.Add_Click({ Write-Setting 'DONNIE_LAUNCHER_BACKUP' ($(if ($this.IsChecked) { '1' } else { '' })) })
     $c.Child.Children.Add($auto) | Out-Null
     $Page.Children.Add($c) | Out-Null
 
@@ -1190,7 +1190,7 @@ function Show-Require {
         if ($dl.wanted -and -not $dl.have) { $left.Children.Add((New-Text (Tx 'Wanted') 13 'SemiBold' '#F9A8D4')) | Out-Null }
         $g.Children.Add($left) | Out-Null
         if (-not $dl.have) {
-            $b = New-Button (Tx 'Download') { Start-Sixmoon @([string]$this.Tag[0]) ('dl-' + [string]$this.Tag[1]) }
+            $b = New-Button (Tx 'Download') { Start-Donnie @([string]$this.Tag[0]) ('dl-' + [string]$this.Tag[1]) }
             $b.Tag = @($n[2], [string]$dl.id); $b.VerticalAlignment = 'Center'; $b.Margin = '0'
             $b.IsEnabled = -not $script:Running
             [Windows.Controls.Grid]::SetColumn($b, 1)
@@ -1215,8 +1215,8 @@ function Show-Tools {
     $r.Children.Add((New-Button (Tx 'Report') { Open-Url "$($Data.repo)/issues/new" })) | Out-Null
     $c.Child.Children.Add($r) | Out-Null
     $show = New-Object Windows.Controls.CheckBox; $show.Content = Tx 'ShowConsole'; $show.Margin = '0,14,0,0'
-    $show.IsChecked = ((Get-Setting 'SIXMOON_SHOW_CONSOLE') -eq '1')
-    $show.Add_Click({ Write-Setting 'SIXMOON_SHOW_CONSOLE' ($(if ($this.IsChecked) { '1' } else { '' })) })
+    $show.IsChecked = ((Get-Setting 'DONNIE_SHOW_CONSOLE') -eq '1')
+    $show.Add_Click({ Write-Setting 'DONNIE_SHOW_CONSOLE' ($(if ($this.IsChecked) { '1' } else { '' })) })
     $c.Child.Children.Add($show) | Out-Null
     $Page.Children.Add($c) | Out-Null
 
@@ -1225,7 +1225,7 @@ function Show-Tools {
     $r = New-Row; $r.Margin = '0'
     foreach ($opt in @(@('', (Tx 'Auto')), @('pt-BR', 'Português (Brasil)'), @('en-US', 'English'), @('es-ES', 'Español'))) {
         $b = New-Button $opt[1] {
-            Write-Setting 'SIXMOON_MENU_UI_LANG' ([string]$this.Tag)
+            Write-Setting 'DONNIE_MENU_UI_LANG' ([string]$this.Tag)
             $script:Lang = Get-LangIndex
             Update-Nav
             Show-Page 'tools'
@@ -1248,12 +1248,12 @@ function Show-Tools {
             $script:Data = Get-LauncherData; Show-Page 'tools'
         })) | Out-Null
     }
-    $r.Children.Add((New-Button (Tx 'Shortcut') { New-Shortcut 'Desktop' 'sixmoon' '' })) | Out-Null
-    $r.Children.Add((New-Button (Tx 'ShortcutMenu') { New-Shortcut 'Programs' 'sixmoon' '' })) | Out-Null
+    $r.Children.Add((New-Button (Tx 'Shortcut') { New-Shortcut 'Desktop' 'donnie' '' })) | Out-Null
+    $r.Children.Add((New-Button (Tx 'ShortcutMenu') { New-Shortcut 'Programs' 'donnie' '' })) | Out-Null
     $c.Child.Children.Add($r) | Out-Null
     $Page.Children.Add($c) | Out-Null
 
-    # Straight into the game: `sixmoon.exe play`, once the shaders are preloaded (a first start
+    # Straight into the game: `donnie.exe play`, once the shaders are preloaded (a first start
     # without them would preload by itself, for 15 to 20 minutes, with no launcher to say so).
     $Page.Children.Add((New-Sub (Tx 'PlayLinks'))) | Out-Null
     $c = New-Card
@@ -1269,14 +1269,14 @@ function Show-Tools {
     $Page.Children.Add($c) | Out-Null
 }
 
-# A shortcut to this sixmoon.exe in one of Windows' folders ('Desktop', or 'Programs': the Start
+# A shortcut to this donnie.exe in one of Windows' folders ('Desktop', or 'Programs': the Start
 # menu's), started with $Arguments ('' for the launcher, 'play' straight into the game).
 function New-Shortcut([string]$Folder, [string]$Name, [string]$Arguments) {
     try {
         $dir = [Environment]::GetFolderPath($Folder)
         $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir "$Name.lnk"))
         $s.TargetPath = $Exe; $s.Arguments = $Arguments; $s.WorkingDirectory = (Split-Path -Parent $Exe)
-        $s.IconLocation = "$Exe,0"; $s.Description = 'sixmoon'; $s.Save()
+        $s.IconLocation = "$Exe,0"; $s.Description = 'donnie'; $s.Save()
         Show-Toast (Tx 'ShortcutDone')
     } catch { Show-Toast $_.Exception.Message }
 }
@@ -1298,7 +1298,7 @@ function Show-About {
 }
 
 # ---------------------------------------------------------------- mods ---------------------------
-# The DLLs `sixmoon play` loads from %LOCALAPPDATA%\sixmoon\mods; a mod turned off is renamed
+# The DLLs `donnie play` loads from %LOCALAPPDATA%\donnie\mods; a mod turned off is renamed
 # `.dll.off`, which the play leaves alone.
 
 function Get-Mods {
@@ -1378,7 +1378,7 @@ function Show-Mods {
     }
     $Page.Children.Add($c) | Out-Null
 
-    # Mods others made for sixmoon's base: a page to read, nothing downloaded from here.
+    # Mods others made for donnie's base: a page to read, nothing downloaded from here.
     $Page.Children.Add((New-Sub (Tx 'ModsCommunity'))) | Out-Null
     $d = New-Dim (Tx 'ModsCommText'); $d.Margin = '0,0,0,10'
     $Page.Children.Add($d) | Out-Null
@@ -1399,7 +1399,7 @@ function Show-Mods {
 }
 
 # ---------------------------------------------------------------- what's new ---------------------
-# The "new in" sections of the release's own readme (built into sixmoon.exe), newest first.
+# The "new in" sections of the release's own readme (built into donnie.exe), newest first.
 
 function Get-News {
     $text = if ($Lang -eq 0) { [string]$Data.notes_pt } else { [string]$Data.notes_en }
@@ -1469,10 +1469,10 @@ function Get-PlayChecks {
     $missing = @($Data.downloads | Where-Object { $_.wanted -and -not $_.have } | ForEach-Object { if ($names[[string]$_.id]) { Tx $names[[string]$_.id] } else { [string]$_.id } })
     if ($missing) { & $add $true ((Tx 'CkDownload') -f ($missing -join ', ')) (Tx 'CkDownloadWhere') 'require' }
     $ramGb = [math]::Round([double]$Data.menu.pc.ram_mb / 1024)
-    if ($ramGb -gt 0 -and $ramGb -lt 30 -and -not (Get-Setting 'SIXMOON_LEAN')) { & $add $true ((Tx 'CkRam') -f $ramGb) (Tx 'CkRamWhere') 'settings' }
-    if (-not (Get-Setting 'SIXMOON_PRESET') -and -not $Data.recommended_offered) { & $add $false (Tx 'CkMode') (Tx 'CkModeWhere') 'settings' }
-    if ((Get-Setting 'SIXMOON_BVH_BUILDER') -eq '1') { & $add $false (Tx 'CkRt') (Tx 'CkRtWhere') 'settings' }
-    if ((Get-Setting 'SIXMOON_MNK') -ne '1') { & $add $false (Tx 'CkKeys') (Tx 'CkKeysWhere') 'controls' }
+    if ($ramGb -gt 0 -and $ramGb -lt 30 -and -not (Get-Setting 'DONNIE_LEAN')) { & $add $true ((Tx 'CkRam') -f $ramGb) (Tx 'CkRamWhere') 'settings' }
+    if (-not (Get-Setting 'DONNIE_PRESET') -and -not $Data.recommended_offered) { & $add $false (Tx 'CkMode') (Tx 'CkModeWhere') 'settings' }
+    if ((Get-Setting 'DONNIE_BVH_BUILDER') -eq '1') { & $add $false (Tx 'CkRt') (Tx 'CkRtWhere') 'settings' }
+    if ((Get-Setting 'DONNIE_MNK') -ne '1') { & $add $false (Tx 'CkKeys') (Tx 'CkKeysWhere') 'controls' }
     $mods = @(Get-Mods | Where-Object { $_.Name -notmatch '\.off$' })
     if ($mods) { & $add $false ((Tx 'CkMods') -f $mods.Count, (($mods | ForEach-Object { $_.Name -replace '\.dll$', '' }) -join ', ')) (Tx 'CkModsWhere') 'mods' }
     return $checks
@@ -1518,7 +1518,7 @@ $script:Report = $null
 
 function Get-NewestLog {
     if (-not $Data.logs -or -not (Test-Path -LiteralPath $Data.logs)) { return $null }
-    return Get-ChildItem -LiteralPath $Data.logs -Filter 'sixmoon-*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    return Get-ChildItem -LiteralPath $Data.logs -Filter 'donnie-*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
 # The last `$Bytes` of a log, read while the game may still hold it open.
@@ -1582,10 +1582,10 @@ $ReportWork = {
         }
         return $Text
     }
-    $work = Join-Path ([IO.Path]::GetTempPath()) ('sixmoon-report-' + $Id)
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('donnie-report-' + $Id)
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     $name = [IO.Path]::GetFileNameWithoutExtension($LogPath)
-    $zip = Join-Path $work ("sixmoon-log-$Id.zip")
+    $zip = Join-Path $work ("donnie-log-$Id.zip")
     # Discord takes files of up to 10 MB: less of the middle of a long log until it fits.
     foreach ($size in @(@(4MB, 28MB), @(2MB, 12MB), @(1MB, 4MB))) {
         $text = Clean (Read-Part $LogPath $size[0] $size[1])
@@ -1631,7 +1631,7 @@ function Start-Report {
     if (-not $rep -or -not $rep.Log -or $rep.State -eq 'working') { return }
     $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
     $rep.Id = -join (1..6 | ForEach-Object { $chars[(Get-Random -Maximum $chars.Length)] })
-    $lines = @("**sixmoon $($Data.version)** · código ``$($rep.Id)``")
+    $lines = @("**donnie $($Data.version)** · código ``$($rep.Id)``")
     if ($null -ne $rep.Code) { $lines += ('fechou com erro: código {0} (0x{1:X8})' -f $rep.Code, ([long]$rep.Code -band 0xFFFFFFFFL)) } else { $lines += 'enviado pelo launcher (sem erro ao fechar)' }
     if ($rep.Causes.Count -gt 0) { $lines += 'o log aponta: ' + ($rep.Causes -join ', ') }
     $lines += "log: $($rep.Log.Name)"
@@ -1810,7 +1810,7 @@ $ps = [PowerShell]::Create()
 $null = $ps.AddScript({
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/srmooon/sixmoon/releases/latest' -TimeoutSec 8 -Headers @{ 'User-Agent' = 'sixmoon-launcher' }
+        $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/srmooon/donnie/releases/latest' -TimeoutSec 8 -Headers @{ 'User-Agent' = 'donnie-launcher' }
         return [string]$r.tag_name
     } catch { return '' }
 })

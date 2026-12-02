@@ -435,27 +435,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
-name = "sixmoon"
+name = "donnie"
 version = "1.1.7"
 dependencies = [
  "anyhow",
  "blake3",
  "clap",
  "memchr",
- "sixmoon-core",
- "sixmoon-formats",
- "sixmoon-game",
- "sixmoon-hle",
- "sixmoon-loader",
- "sixmoon-pe",
- "sixmoon-shader",
+ "donnie-core",
+ "donnie-formats",
+ "donnie-game",
+ "donnie-hle",
+ "donnie-loader",
+ "donnie-pe",
+ "donnie-shader",
  "tempfile",
  "walkdir",
  "windows-sys",
 ]
 
 [[package]]
-name = "sixmoon-core"
+name = "donnie-core"
 version = "1.1.7"
 dependencies = [
  "anyhow",
@@ -467,17 +467,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "sixmoon-formats"
+name = "donnie-formats"
 version = "1.1.7"
 
 [[package]]
-name = "sixmoon-game"
+name = "donnie-game"
 version = "1.1.7"
 dependencies = [
  "memchr",
- "sixmoon-core",
- "sixmoon-formats",
- "sixmoon-loader",
+ "donnie-core",
+ "donnie-formats",
+ "donnie-loader",
  "thiserror",
  "tracing",
  "windows-sys",
@@ -485,14 +485,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "sixmoon-gpu"
+name = "donnie-gpu"
 version = "1.1.7"
 dependencies = [
  "anyhow",
  "blake3",
- "sixmoon-formats",
- "sixmoon-pipeline",
- "sixmoon-shader",
+ "donnie-formats",
+ "donnie-pipeline",
+ "donnie-shader",
  "tempfile",
  "tracing",
  "windows",
@@ -501,15 +501,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "sixmoon-hle"
+name = "donnie-hle"
 version = "1.1.7"
 dependencies = [
  "opus-pure",
- "sixmoon-core",
- "sixmoon-formats",
- "sixmoon-gpu",
- "sixmoon-loader",
- "sixmoon-pe",
+ "donnie-core",
+ "donnie-formats",
+ "donnie-gpu",
+ "donnie-loader",
+ "donnie-pe",
  "tempfile",
  "tracing",
  "windows",
@@ -519,13 +519,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "sixmoon-loader"
+name = "donnie-loader"
 version = "1.1.7"
 dependencies = [
  "anyhow",
  "blake3",
- "sixmoon-core",
- "sixmoon-pe",
+ "donnie-core",
+ "donnie-pe",
  "tempfile",
  "thiserror",
  "tracing",
@@ -533,7 +533,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sixmoon-pe"
+name = "donnie-pe"
 version = "1.1.7"
 dependencies = [
  "object",
@@ -541,18 +541,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "sixmoon-pipeline"
+name = "donnie-pipeline"
 version = "1.1.7"
 dependencies = [
  "anyhow",
  "blake3",
- "sixmoon-core",
+ "donnie-core",
  "tempfile",
  "tracing",
 ]
 
 [[package]]
-name = "sixmoon-shader"
+name = "donnie-shader"
 version = "1.1.7"
 dependencies = [
  "blake3",

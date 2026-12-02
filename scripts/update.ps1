@@ -1,25 +1,25 @@
-# sixmoon's updater (`sixmoon update`, from the launcher's "Update now"): once every sixmoon.exe of
+# donnie's updater (`donnie update`, from the launcher's "Update now"): once every donnie.exe of
 # this folder has ended, the newest release's zip from the project's GitHub page is downloaded,
 # checked against the size (and the SHA-256, where GitHub gives one) GitHub lists for it, and
 # unpacked over the program's folder. The saves, settings, keys and shaders in
-# %LOCALAPPDATA%\sixmoon are not touched. Then the launcher starts again. A small window says
+# %LOCALAPPDATA%\donnie are not touched. Then the launcher starts again. A small window says
 # how far it is, in the launcher's language.
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Lang = 'en',
-    [string]$Repo = 'srmooon/sixmoon'
+    [string]$Repo = 'RParagon/Donnie'
 )
 
 $ErrorActionPreference = 'Stop'
 # What it did, for a bug report: logs\update.log.
-try { Start-Transcript -LiteralPath (Join-Path $env:LOCALAPPDATA 'sixmoon\logs\update.log') -Force | Out-Null } catch {}
+try { Start-Transcript -LiteralPath (Join-Path $env:LOCALAPPDATA 'donnie\logs\update.log') -Force | Out-Null } catch {}
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 $i = if ($Lang -like 'pt*') { 0 } elseif ($Lang -like 'es*') { 2 } else { 1 }
 function Say([string[]]$Texts) { return $Texts[$i] }
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'sixmoon'
+$form.Text = 'donnie'
 $form.Width = 520; $form.Height = 170
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false; $form.MinimizeBox = $false
@@ -42,7 +42,7 @@ function Show-Step([string]$Text, [int]$Percent = -1) {
 
 function Stop-WithError([string]$Text) {
     $form.Hide()
-    [System.Windows.Forms.MessageBox]::Show($Text, 'sixmoon', 'OK', 'Warning') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show($Text, 'donnie', 'OK', 'Warning') | Out-Null
     if (Test-Path -LiteralPath $Exe) { Start-Process -FilePath $Exe }
     exit 1
 }
@@ -50,14 +50,14 @@ function Stop-WithError([string]$Text) {
 try {
     $folder = Split-Path -Parent $Exe
 
-    # 1. Every sixmoon.exe of this folder (the launcher that asked, a game) has ended.
-    Show-Step (Say @('Esperando o sixmoon fechar...', 'Waiting for sixmoon to close...', 'Esperando a que sixmoon se cierre...')) 2
+    # 1. Every donnie.exe of this folder (the launcher that asked, a game) has ended.
+    Show-Step (Say @('Esperando o donnie fechar...', 'Waiting for donnie to close...', 'Esperando a que donnie se cierre...')) 2
     $deadline = (Get-Date).AddSeconds(60)
     while ($true) {
-        $open = @(Get-Process -Name 'sixmoon' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ([IO.Path]::GetFullPath($_.Path) -eq [IO.Path]::GetFullPath($Exe)) })
+        $open = @(Get-Process -Name 'donnie' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ([IO.Path]::GetFullPath($_.Path) -eq [IO.Path]::GetFullPath($Exe)) })
         if ($open.Count -eq 0) { break }
         if ((Get-Date) -gt $deadline) {
-            Stop-WithError (Say @('O sixmoon (ou o jogo) ainda está aberto. Feche e tente de novo.', 'sixmoon (or the game) is still open. Close it and try again.', 'sixmoon (o el juego) sigue abierto. Ciérralo e inténtalo de nuevo.'))
+            Stop-WithError (Say @('O donnie (ou o jogo) ainda está aberto. Feche e tente de novo.', 'donnie (or the game) is still open. Close it and try again.', 'donnie (o el juego) sigue abierto. Ciérralo e inténtalo de nuevo.'))
         }
         Start-Sleep -Milliseconds 300
         [System.Windows.Forms.Application]::DoEvents()
@@ -66,13 +66,13 @@ try {
     # 2. The newest release and its zip.
     Show-Step (Say @('Procurando a versão nova no GitHub...', 'Looking for the new version on GitHub...', 'Buscando la versión nueva en GitHub...')) 5
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'sixmoon-updater' } -TimeoutSec 20
-    $asset = @($release.assets | Where-Object { $_.name -like 'sixmoon-*-windows.zip' }) | Select-Object -First 1
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'donnie-updater' } -TimeoutSec 20
+    $asset = @($release.assets | Where-Object { $_.name -like 'donnie-*-windows.zip' }) | Select-Object -First 1
     if (-not $asset) { Stop-WithError (Say @('A versão nova ainda não tem o zip para baixar.', 'The new version has no zip to download yet.', 'La versión nueva aún no tiene el zip para descargar.')) }
     $url = [string]$asset.browser_download_url
     if ($url -notlike "https://github.com/$Repo/releases/download/*") { Stop-WithError "Unexpected download address: $url" }
 
-    $work = Join-Path $env:LOCALAPPDATA 'sixmoon\update'
+    $work = Join-Path $env:LOCALAPPDATA 'donnie\update'
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     $zip = Join-Path $work $asset.name
@@ -88,7 +88,7 @@ try {
     }
     $http = New-Object System.Net.Http.HttpClient
     $http.Timeout = [TimeSpan]::FromMinutes(10)
-    $http.DefaultRequestHeaders.UserAgent.ParseAdd('sixmoon-updater')
+    $http.DefaultRequestHeaders.UserAgent.ParseAdd('donnie-updater')
     try {
         $response = Wait-Task ($http.GetAsync($url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead))
         if (-not $response.IsSuccessStatusCode) { throw "HTTP $([int]$response.StatusCode)" }
@@ -120,7 +120,7 @@ try {
     Show-Step (Say @('Instalando...', 'Installing...', 'Instalando...')) 90
     $new = Join-Path $work 'files'
     Expand-Archive -LiteralPath $zip -DestinationPath $new -Force
-    if (-not (Test-Path -LiteralPath (Join-Path $new 'sixmoon.exe'))) { Stop-WithError 'The zip holds no sixmoon.exe.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $new 'donnie.exe'))) { Stop-WithError 'The zip holds no donnie.exe.' }
     $old = "$Exe.old"
     if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
     Rename-Item -LiteralPath $Exe -NewName (Split-Path -Leaf $old)
@@ -129,23 +129,23 @@ try {
             Copy-Item -LiteralPath $item.FullName -Destination $folder -Recurse -Force
         }
     } catch {
-        # The old program back, so sixmoon still starts.
+        # The old program back, so donnie still starts.
         if (-not (Test-Path -LiteralPath $Exe)) { Rename-Item -LiteralPath $old -NewName (Split-Path -Leaf $Exe) }
         throw
     }
     Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
-    # (The zip's program is sixmoon.exe, whatever this one was called.)
-    $Exe = Join-Path $folder 'sixmoon.exe'
+    # (The zip's program is donnie.exe, whatever this one was called.)
+    $Exe = Join-Path $folder 'donnie.exe'
 
-    # 6. Windows' list of installed apps shows the new version (when sixmoon is installed here).
-    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\sixmoon'
+    # 6. Windows' list of installed apps shows the new version (when donnie is installed here).
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\donnie'
     $place = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).InstallLocation
     if ($place -and ([IO.Path]::GetFullPath($place).TrimEnd('\') -eq [IO.Path]::GetFullPath($folder).TrimEnd('\'))) {
         Start-Process -FilePath $Exe -ArgumentList 'install' -WindowStyle Hidden -Wait
     }
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 
-    Show-Step ((Say @('Pronto: sixmoon {0}. Abrindo...', 'Done: sixmoon {0}. Opening...', 'Listo: sixmoon {0}. Abriendo...')) -f $release.tag_name) 100
+    Show-Step ((Say @('Pronto: donnie {0}. Abrindo...', 'Done: donnie {0}. Opening...', 'Listo: donnie {0}. Abriendo...')) -f $release.tag_name) 100
     Start-Sleep -Milliseconds 900
     $form.Close()
     Start-Process -FilePath $Exe

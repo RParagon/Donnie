@@ -25,36 +25,36 @@ In any form (files, string literals, fixtures, snapshots, docs):
 
 ## The one exception
 
-`crates/sixmoon-formats/src/bcpack-tables.bin` (about 78 KB): the constant
+`crates/donnie-formats/src/bcpack-tables.bin` (about 78 KB): the constant
 tables of the BCPack format (entropy models, index rank tables, control
 codes, per-format dictionaries). A BCPack stream cannot be decoded without
-exactly these tables and they cannot be derived, so they ship with sixmoon
+exactly these tables and they cannot be derived, so they ship with donnie
 by the project owner's decision (2026-11-23), entered as an exception in
 `xtask/src/policy.rs`. They are part of the format, not our work, and the
 repository's licence does not cover them. Nothing else of this kind is
 accepted in the repository.
 
-## sixmoon's own art
+## donnie's own art
 
-`assets/sixmoon.ico` and `assets/launcher/{icon,logo}.png` and
+`assets/donnie.ico` and `assets/launcher/{icon,logo}.png` and
 `assets/launcher/backdrop.jpg`: the program's icon and the launcher's
-pictures (a pink crescent moon and the sixmoon wordmark on a starry sky),
+pictures (a pink crescent moon and the donnie wordmark on a starry sky),
 drawn for this project and owned by it. Nothing of any game. Entered as
 exceptions in `xtask/src/policy.rs` by the project owner's decision
-(2026-11-30), with `apps/sixmoon/sixmoon.rc`, the text that links the icon
-into `sixmoon.exe`.
+(2026-11-30), with `apps/donnie/donnie.rc`, the text that links the icon
+into `donnie.exe`.
 
 ## A second exception, in releases only
 
 `pipelines\known-pipelines.bin` in the release archive (from 0.1.8, by the
 project owner's decision of 2026-11-29; never in this repository): the list
 of the pipelines the title creates over a whole play, written down by
-`SIXMOON_PIPELINE_BOOK` on the owner's PC. Each entry is a pipeline's key,
+`DONNIE_PIPELINE_BOOK` on the owner's PC. Each entry is a pipeline's key,
 the BLAKE3 hashes of its shaders' containers and its graphics state in our
 own encoding (blend, rasterizer, depth and target formats, topology, and
 the input layout's standard semantic names). It holds no code or asset of
 the title: the shaders it names are found by their hash in the player's own
-dump at the preload (`sixmoon preload`, `warm::seed`) and kept in the
+dump at the preload (`donnie preload`, `warm::seed`) and kept in the
 player's cache, as before. With it a first preload makes every pipeline a
 play needs, instead of the ones a long play shows. It is derived from the
 title's behaviour, so it is listed here and not hidden; the repository's
@@ -62,9 +62,9 @@ licence does not cover it.
 
 ## Where data lives
 
-Outside the repository, configured in `sixmoon.toml`: `game_dir` (the
+Outside the repository, configured in `donnie.toml`: `game_dir` (the
 user's dump), `test_titles`, and `cache_dir` for everything derived
-(default `%LOCALAPPDATA%\sixmoon\cache`).
+(default `%LOCALAPPDATA%\donnie\cache`).
 
 ## Enforcement
 
@@ -75,7 +75,7 @@ user's dump), `test_titles`, and `cache_dir` for everything derived
    signatures, and hold no long hex/base64 runs. Exceptions need an entry
    with a reason in `xtask/src/policy.rs`.
 3. At runtime, everything that writes derived data calls
-   `sixmoon_core::ensure_outside_repo`.
+   `donnie_core::ensure_outside_repo`.
 4. Tests that need real files take their paths from environment variables
    and skip when unset. They assert on properties, never on snapshots.
 

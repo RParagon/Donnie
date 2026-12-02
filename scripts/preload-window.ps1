@@ -1,7 +1,7 @@
 ﻿# The preload in a window of its own, in the style of the F1 menu: the preload runs hidden, its lines
 # go to the log, and the window shows its three steps (the shaders translated, the pipelines made, the
 # library filled) with a bar, the time taken and an estimate of the time left. Closed (or CANCEL), the
-# preload stops; what it did is kept. Dot-sourced by play-foxhound.ps1; Invoke-PreloadWindow returns
+# preload stops; what it did is kept. Dot-sourced by play-donnie-classico.ps1; Invoke-PreloadWindow returns
 # the preload's exit code, or $null when no window could be shown (the caller then runs it as before).
 #
 # Test without a preload: Invoke-PreloadWindow -FilePath powershell.exe -Arguments @('-NoProfile', '-File', 'fake.ps1')
@@ -69,10 +69,10 @@ function Get-ProcessTree([int]$root) {
 }
 
 function Set-TreeSuspended([int]$root, [bool]$suspend) {
-    if (-not ('SixmoonSuspend' -as [type])) {
+    if (-not ('DonnieSuspend' -as [type])) {
         Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
-public static class SixmoonSuspend {
+public static class DonnieSuspend {
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr h);
@@ -86,7 +86,7 @@ public static class SixmoonSuspend {
 }
 '@
     }
-    foreach ($id in (Get-ProcessTree $root)) { try { [SixmoonSuspend]::Set($id, $suspend) } catch {} }
+    foreach ($id in (Get-ProcessTree $root)) { try { [DonnieSuspend]::Set($id, $suspend) } catch {} }
 }
 
 function Invoke-PreloadWindow {
@@ -95,7 +95,7 @@ function Invoke-PreloadWindow {
         [string[]]$Arguments = @(),
         [IO.StreamWriter]$Writer,
         [string]$Lang = (Get-UICulture).Name,
-        [string]$StatsFile = (Join-Path $env:LOCALAPPDATA 'sixmoon\preload-shaders.txt')
+        [string]$StatsFile = (Join-Path $env:LOCALAPPDATA 'donnie\preload-shaders.txt')
     )
     try {
         Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase -ErrorAction Stop
@@ -114,7 +114,7 @@ function Invoke-PreloadWindow {
     $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="sixmoon" Width="760" Height="440" WindowStartupLocation="CenterScreen"
+        Title="donnie" Width="760" Height="440" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" Topmost="False">
   <Border CornerRadius="10" Background="#2A1A3C" BorderBrush="#4A3560" BorderThickness="1">
     <Grid Margin="44,0,44,30">
@@ -123,7 +123,7 @@ function Invoke-PreloadWindow {
         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
       <Border Grid.Row="0" Background="#F35DAA" Margin="-44,0,-44,0" CornerRadius="10,10,0,0"/>
-      <TextBlock Grid.Row="1" Text="SIXMOON" Margin="0,26,0,0" FontFamily="Bahnschrift SemiBold Condensed" FontSize="18" Foreground="#D6C8E4"/>
+      <TextBlock Grid.Row="1" Text="DONNIE" Margin="0,26,0,0" FontFamily="Bahnschrift SemiBold Condensed" FontSize="18" Foreground="#D6C8E4"/>
       <TextBlock Grid.Row="2" x:Name="Title" Margin="0,2,0,0" FontFamily="Bahnschrift SemiBold Condensed" FontSize="38" Foreground="White"/>
       <TextBlock Grid.Row="3" x:Name="Step" Margin="0,18,0,0" FontFamily="Segoe UI" FontSize="18" Foreground="White"/>
       <Grid Grid.Row="4" Margin="0,16,0,0" Height="14">

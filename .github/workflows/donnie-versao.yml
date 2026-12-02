@@ -5,7 +5,7 @@
 #   donnie-v<versão>-source.zip   o código-fonte daquela versão (GPL-3.0)
 #   SHA256SUMS.txt
 # Nenhum arquivo do jogo. O known-pipelines.bin (a lista de pipelines que o jogo cria, sem código dele) vem do pacote
-# oficial do sixmoon, guardado nas releases do Launcher do Rafa.
+# oficial do donnie, guardado nas releases do Launcher do Rafa.
 # Sem "publicar": só compila e deixa o pacote nos artefatos (teste).
 name: "Donnie: versão"
 run-name: "Donnie ${{ inputs.versao }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
@@ -23,7 +23,7 @@ on:
       pipelines:
         description: 'Release do Launcher do Rafa de onde vem o known-pipelines.bin'
         required: false
-        default: 'sixmoon-v1.1.7'
+        default: 'donnie-v1.1.7'
 
 permissions:
   contents: read
@@ -65,8 +65,8 @@ jobs:
 
       - name: Compilar
         env:
-          SIXMOON_BUILD_NAME: Donnie ${{ inputs.versao }}
-        run: cargo build --release --locked -p sixmoon
+          DONNIE_BUILD_NAME: Donnie ${{ inputs.versao }}
+        run: cargo build --release --locked -p donnie
 
       - name: Testes
         run: cargo test --workspace --locked
@@ -80,10 +80,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $pkg = New-Item -ItemType Directory -Force pkg
-          Copy-Item target\release\sixmoon.exe "$pkg\donnie.exe"
+          Copy-Item target\release\donnie.exe "$pkg\donnie.exe"
           Copy-Item LICENSE, NOVIDADES.md $pkg
           Copy-Item docs\release\LEIA-ME.txt $pkg -ErrorAction SilentlyContinue
-          # a lista de pipelines do pacote oficial do sixmoon (releases públicas do Launcher do Rafa)
+          # a lista de pipelines do pacote oficial do donnie (releases públicas do Launcher do Rafa)
           $tmp = New-Item -ItemType Directory -Force pipes
           $rel = Invoke-RestMethod "https://api.github.com/repos/RParagon/Launcher-do-rafa/releases/tags/$env:PIPES" -Headers @{ 'User-Agent' = 'donnie-ci' }
           $zip = $rel.assets | Where-Object { $_.name -like '*-windows.zip' } | Select-Object -First 1

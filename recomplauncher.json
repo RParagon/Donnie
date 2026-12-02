@@ -1,8 +1,8 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "sixmoon",
-  "repo": "srmooon/sixmoon",
+  "name": "donnie",
+  "repo": "RParagon/Donnie",
   "inputs": [
     {
       "id": "game",
@@ -21,7 +21,7 @@
   ],
   "start": {
     "program": [
-      "sixmoon.exe"
+      "donnie.exe"
     ],
     "args": [
       "play"
@@ -29,7 +29,7 @@
   },
   "prepare": {
     "program": [
-      "sixmoon.exe"
+      "donnie.exe"
     ],
     "args": [
       "play",
@@ -44,24 +44,24 @@
       "format": "ini",
       "file": [
         {
-          "path": "{local}/sixmoon/sixmoon-settings.txt"
+          "path": "{local}/donnie/donnie-settings.txt"
         }
       ]
     }
   ],
   "saves": [
-    "{local}/sixmoon/data/7952987A/saves",
-    "{local}/sixmoon/data/7952987A/storage/settings"
+    "{local}/donnie/data/7952987A/saves",
+    "{local}/donnie/data/7952987A/storage/settings"
   ],
   "folders": {
     "saves": [
       {
-        "path": "{local}/sixmoon/data/7952987A/saves"
+        "path": "{local}/donnie/data/7952987A/saves"
       }
     ],
     "logs": [
       {
-        "path": "{local}/sixmoon/logs"
+        "path": "{local}/donnie/logs"
       }
     ]
   },
@@ -74,42 +74,42 @@
         {
           "label": "Quality",
           "set": {
-            "SIXMOON_MENU_DLSS": "quality"
+            "DONNIE_MENU_DLSS": "quality"
           }
         },
         {
           "label": "Balanced",
           "set": {
-            "SIXMOON_MENU_DLSS": "balanced"
+            "DONNIE_MENU_DLSS": "balanced"
           }
         },
         {
           "label": "Performance",
           "set": {
-            "SIXMOON_MENU_DLSS": "performance"
+            "DONNIE_MENU_DLSS": "performance"
           }
         },
         {
           "label": "Ultra performance",
           "set": {
-            "SIXMOON_MENU_DLSS": "ultraperformance"
+            "DONNIE_MENU_DLSS": "ultraperformance"
           }
         },
         {
           "label": "DLAA (native)",
           "set": {
-            "SIXMOON_MENU_DLSS": "dlaa"
+            "DONNIE_MENU_DLSS": "dlaa"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_MENU_DLSS": "off"
+            "DONNIE_MENU_DLSS": "off"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_DLSS": "quality"
+        "DONNIE_MENU_DLSS": "quality"
       }
     },
     {
@@ -120,48 +120,48 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_MENU_FRAMEGEN": "0"
+            "DONNIE_MENU_FRAMEGEN": "0"
           }
         },
         {
           "label": "2x",
           "set": {
-            "SIXMOON_MENU_FRAMEGEN": "2"
+            "DONNIE_MENU_FRAMEGEN": "2"
           }
         },
         {
           "label": "3x",
           "set": {
-            "SIXMOON_MENU_FRAMEGEN": "3"
+            "DONNIE_MENU_FRAMEGEN": "3"
           }
         },
         {
           "label": "4x",
           "set": {
-            "SIXMOON_MENU_FRAMEGEN": "4"
+            "DONNIE_MENU_FRAMEGEN": "4"
           }
         },
         {
           "label": "5x",
           "set": {
-            "SIXMOON_MENU_FRAMEGEN": "5"
+            "DONNIE_MENU_FRAMEGEN": "5"
           }
         },
         {
           "label": "6x (most)",
           "set": {
-            "SIXMOON_MENU_FRAMEGEN": "6"
+            "DONNIE_MENU_FRAMEGEN": "6"
           }
         },
         {
           "label": "Dynamic (RTX 50)",
           "set": {
-            "SIXMOON_MENU_FRAMEGEN": "7"
+            "DONNIE_MENU_FRAMEGEN": "7"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_FRAMEGEN": "4"
+        "DONNIE_MENU_FRAMEGEN": "4"
       }
     },
     {
@@ -172,24 +172,24 @@
         {
           "label": "Auto",
           "set": {
-            "SIXMOON_MENU_FG_TYPE": "auto"
+            "DONNIE_MENU_FG_TYPE": "auto"
           }
         },
         {
           "label": "DLSS",
           "set": {
-            "SIXMOON_MENU_FG_TYPE": "dlss"
+            "DONNIE_MENU_FG_TYPE": "dlss"
           }
         },
         {
           "label": "FSR 3 (older cards)",
           "set": {
-            "SIXMOON_MENU_FG_TYPE": "fsr"
+            "DONNIE_MENU_FG_TYPE": "fsr"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_FG_TYPE": "auto"
+        "DONNIE_MENU_FG_TYPE": "auto"
       }
     },
     {
@@ -200,18 +200,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_MFG_UNLOCKER": ""
+            "DONNIE_MFG_UNLOCKER": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_MFG_UNLOCKER": "1"
+            "DONNIE_MFG_UNLOCKER": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MFG_UNLOCKER": ""
+        "DONNIE_MFG_UNLOCKER": ""
       }
     },
     {
@@ -222,30 +222,30 @@
         {
           "label": "None",
           "set": {
-            "SIXMOON_MENU_FPS": "1000"
+            "DONNIE_MENU_FPS": "1000"
           }
         },
         {
           "label": "120",
           "set": {
-            "SIXMOON_MENU_FPS": "120"
+            "DONNIE_MENU_FPS": "120"
           }
         },
         {
           "label": "60",
           "set": {
-            "SIXMOON_MENU_FPS": "60"
+            "DONNIE_MENU_FPS": "60"
           }
         },
         {
           "label": "30 (the game's)",
           "set": {
-            "SIXMOON_MENU_FPS": "30"
+            "DONNIE_MENU_FPS": "30"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_FPS": "60"
+        "DONNIE_MENU_FPS": "60"
       }
     },
     {
@@ -256,18 +256,18 @@
         {
           "label": "Series X",
           "set": {
-            "SIXMOON_MENU_CONSOLE": "series-x"
+            "DONNIE_MENU_CONSOLE": "series-x"
           }
         },
         {
           "label": "Series S (faster)",
           "set": {
-            "SIXMOON_MENU_CONSOLE": "series-s"
+            "DONNIE_MENU_CONSOLE": "series-s"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_CONSOLE": "series-x"
+        "DONNIE_MENU_CONSOLE": "series-x"
       }
     },
     {
@@ -278,24 +278,24 @@
         {
           "label": "2560x1440",
           "set": {
-            "SIXMOON_MENU_RES": "1440"
+            "DONNIE_MENU_RES": "1440"
           }
         },
         {
           "label": "1080p to 1440p",
           "set": {
-            "SIXMOON_MENU_RES": "1080to1440"
+            "DONNIE_MENU_RES": "1080to1440"
           }
         },
         {
           "label": "3840x2160",
           "set": {
-            "SIXMOON_MENU_RES": "4k"
+            "DONNIE_MENU_RES": "4k"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_RES": "1440"
+        "DONNIE_MENU_RES": "1440"
       }
     },
     {
@@ -306,36 +306,36 @@
         {
           "label": "Default",
           "set": {
-            "SIXMOON_DLSS_PRESET": ""
+            "DONNIE_DLSS_PRESET": ""
           }
         },
         {
           "label": "K",
           "set": {
-            "SIXMOON_DLSS_PRESET": "k"
+            "DONNIE_DLSS_PRESET": "k"
           }
         },
         {
           "label": "J",
           "set": {
-            "SIXMOON_DLSS_PRESET": "j"
+            "DONNIE_DLSS_PRESET": "j"
           }
         },
         {
           "label": "M",
           "set": {
-            "SIXMOON_DLSS_PRESET": "m"
+            "DONNIE_DLSS_PRESET": "m"
           }
         },
         {
           "label": "L",
           "set": {
-            "SIXMOON_DLSS_PRESET": "l"
+            "DONNIE_DLSS_PRESET": "l"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_DLSS_PRESET": ""
+        "DONNIE_DLSS_PRESET": ""
       }
     },
     {
@@ -346,30 +346,30 @@
         {
           "label": "0.8",
           "set": {
-            "SIXMOON_AMBIENT": "0.8"
+            "DONNIE_AMBIENT": "0.8"
           }
         },
         {
           "label": "1",
           "set": {
-            "SIXMOON_AMBIENT": "1"
+            "DONNIE_AMBIENT": "1"
           }
         },
         {
           "label": "0.5",
           "set": {
-            "SIXMOON_AMBIENT": "0.5"
+            "DONNIE_AMBIENT": "0.5"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_AMBIENT": ""
+            "DONNIE_AMBIENT": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_AMBIENT": ""
+        "DONNIE_AMBIENT": ""
       }
     },
     {
@@ -380,18 +380,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_AMBIENT_SPECULAR": "1"
+            "DONNIE_AMBIENT_SPECULAR": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_AMBIENT_SPECULAR": ""
+            "DONNIE_AMBIENT_SPECULAR": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_AMBIENT_SPECULAR": ""
+        "DONNIE_AMBIENT_SPECULAR": ""
       }
     },
     {
@@ -402,52 +402,52 @@
         {
           "label": "1.5",
           "set": {
-            "SIXMOON_AMBIENT_AIR": "1.5"
+            "DONNIE_AMBIENT_AIR": "1.5"
           }
         },
         {
           "label": "1",
           "set": {
-            "SIXMOON_AMBIENT_AIR": "1"
+            "DONNIE_AMBIENT_AIR": "1"
           }
         },
         {
           "label": "2",
           "set": {
-            "SIXMOON_AMBIENT_AIR": "2"
+            "DONNIE_AMBIENT_AIR": "2"
           }
         },
         {
           "label": "None",
           "set": {
-            "SIXMOON_AMBIENT_AIR": ""
+            "DONNIE_AMBIENT_AIR": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_AMBIENT_AIR": ""
+        "DONNIE_AMBIENT_AIR": ""
       }
     },
     {
       "id": "bvh_builder",
       "label": "Light: Full ray tracing (experimental)",
-      "help": "The game's native ray tracing already runs; this also builds the scene for the rays every frame, so they light everything. Experimental, still being fixed: it costs a lot of fps. Off = sixmoon's light estimate.",
+      "help": "The game's native ray tracing already runs; this also builds the scene for the rays every frame, so they light everything. Experimental, still being fixed: it costs a lot of fps. Off = donnie's light estimate.",
       "choices": [
         {
           "label": "Off",
           "set": {
-            "SIXMOON_BVH_BUILDER": ""
+            "DONNIE_BVH_BUILDER": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_BVH_BUILDER": "1"
+            "DONNIE_BVH_BUILDER": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_BVH_BUILDER": ""
+        "DONNIE_BVH_BUILDER": ""
       }
     },
     {
@@ -458,18 +458,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_WATER_LIGHT": ""
+            "DONNIE_WATER_LIGHT": ""
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_WATER_LIGHT": "0"
+            "DONNIE_WATER_LIGHT": "0"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_WATER_LIGHT": ""
+        "DONNIE_WATER_LIGHT": ""
       }
     },
     {
@@ -480,18 +480,18 @@
         {
           "label": "Left out",
           "set": {
-            "SIXMOON_LEAVE_OUT": "02384a60fda6f2d0,731a39171b568298"
+            "DONNIE_LEAVE_OUT": "02384a60fda6f2d0,731a39171b568298"
           }
         },
         {
           "label": "Run (slower, smears)",
           "set": {
-            "SIXMOON_LEAVE_OUT": ""
+            "DONNIE_LEAVE_OUT": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_LEAVE_OUT": ""
+        "DONNIE_LEAVE_OUT": ""
       }
     },
     {
@@ -502,18 +502,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_EARLY_DEPTH": "1"
+            "DONNIE_EARLY_DEPTH": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_EARLY_DEPTH": ""
+            "DONNIE_EARLY_DEPTH": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_EARLY_DEPTH": ""
+        "DONNIE_EARLY_DEPTH": ""
       }
     },
     {
@@ -524,18 +524,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_LEAN": ""
+            "DONNIE_LEAN": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_LEAN": "1"
+            "DONNIE_LEAN": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_LEAN": ""
+        "DONNIE_LEAN": ""
       }
     },
     {
@@ -546,18 +546,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_WC_NO_BACK": "1"
+            "DONNIE_WC_NO_BACK": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_WC_NO_BACK": ""
+            "DONNIE_WC_NO_BACK": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_WC_NO_BACK": ""
+        "DONNIE_WC_NO_BACK": ""
       }
     },
     {
@@ -568,18 +568,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_SOFT_VIEWS": "copies"
+            "DONNIE_SOFT_VIEWS": "copies"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_SOFT_VIEWS": ""
+            "DONNIE_SOFT_VIEWS": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_SOFT_VIEWS": ""
+        "DONNIE_SOFT_VIEWS": ""
       }
     },
     {
@@ -590,18 +590,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_TEXTURE_NO_WAIT": "1"
+            "DONNIE_TEXTURE_NO_WAIT": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_TEXTURE_NO_WAIT": ""
+            "DONNIE_TEXTURE_NO_WAIT": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_TEXTURE_NO_WAIT": ""
+        "DONNIE_TEXTURE_NO_WAIT": ""
       }
     },
     {
@@ -612,24 +612,24 @@
         {
           "label": "2 (all)",
           "set": {
-            "SIXMOON_RELAY": "2"
+            "DONNIE_RELAY": "2"
           }
         },
         {
           "label": "1",
           "set": {
-            "SIXMOON_RELAY": "1"
+            "DONNIE_RELAY": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_RELAY": "0"
+            "DONNIE_RELAY": "0"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_RELAY": "2"
+        "DONNIE_RELAY": "2"
       }
     },
     {
@@ -640,24 +640,24 @@
         {
           "label": "2 (all)",
           "set": {
-            "SIXMOON_CARD_STEPS": "2"
+            "DONNIE_CARD_STEPS": "2"
           }
         },
         {
           "label": "1",
           "set": {
-            "SIXMOON_CARD_STEPS": "1"
+            "DONNIE_CARD_STEPS": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_CARD_STEPS": "0"
+            "DONNIE_CARD_STEPS": "0"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_CARD_STEPS": "2"
+        "DONNIE_CARD_STEPS": "2"
       }
     },
     {
@@ -668,24 +668,24 @@
         {
           "label": "2 (all)",
           "set": {
-            "SIXMOON_INDIRECT_BATCH": "2"
+            "DONNIE_INDIRECT_BATCH": "2"
           }
         },
         {
           "label": "1",
           "set": {
-            "SIXMOON_INDIRECT_BATCH": "1"
+            "DONNIE_INDIRECT_BATCH": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_INDIRECT_BATCH": "0"
+            "DONNIE_INDIRECT_BATCH": "0"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_INDIRECT_BATCH": "2"
+        "DONNIE_INDIRECT_BATCH": "2"
       }
     },
     {
@@ -696,18 +696,18 @@
         {
           "label": "64",
           "set": {
-            "SIXMOON_CARD_BUFFERS_MIN_KB": "64"
+            "DONNIE_CARD_BUFFERS_MIN_KB": "64"
           }
         },
         {
           "label": "1024",
           "set": {
-            "SIXMOON_CARD_BUFFERS_MIN_KB": "1024"
+            "DONNIE_CARD_BUFFERS_MIN_KB": "1024"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_CARD_BUFFERS_MIN_KB": "64"
+        "DONNIE_CARD_BUFFERS_MIN_KB": "64"
       }
     },
     {
@@ -718,18 +718,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_PORT_CONSTANTS": ""
+            "DONNIE_PORT_CONSTANTS": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_PORT_CONSTANTS": "1"
+            "DONNIE_PORT_CONSTANTS": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_PORT_CONSTANTS": ""
+        "DONNIE_PORT_CONSTANTS": ""
       }
     },
     {
@@ -740,90 +740,90 @@
         {
           "label": "Auto (Windows')",
           "set": {
-            "SIXMOON_MENU_LANG": ""
+            "DONNIE_MENU_LANG": ""
           }
         },
         {
           "label": "Português (Brasil)",
           "set": {
-            "SIXMOON_MENU_LANG": "pt-BR"
+            "DONNIE_MENU_LANG": "pt-BR"
           }
         },
         {
           "label": "English",
           "set": {
-            "SIXMOON_MENU_LANG": "en-US"
+            "DONNIE_MENU_LANG": "en-US"
           }
         },
         {
           "label": "Español (España)",
           "set": {
-            "SIXMOON_MENU_LANG": "es-ES"
+            "DONNIE_MENU_LANG": "es-ES"
           }
         },
         {
           "label": "Español (México)",
           "set": {
-            "SIXMOON_MENU_LANG": "es-MX"
+            "DONNIE_MENU_LANG": "es-MX"
           }
         },
         {
           "label": "Français",
           "set": {
-            "SIXMOON_MENU_LANG": "fr-FR"
+            "DONNIE_MENU_LANG": "fr-FR"
           }
         },
         {
           "label": "Deutsch",
           "set": {
-            "SIXMOON_MENU_LANG": "de-DE"
+            "DONNIE_MENU_LANG": "de-DE"
           }
         },
         {
           "label": "Italiano",
           "set": {
-            "SIXMOON_MENU_LANG": "it-IT"
+            "DONNIE_MENU_LANG": "it-IT"
           }
         },
         {
           "label": "Polski",
           "set": {
-            "SIXMOON_MENU_LANG": "pl-PL"
+            "DONNIE_MENU_LANG": "pl-PL"
           }
         },
         {
           "label": "Русский",
           "set": {
-            "SIXMOON_MENU_LANG": "ru-RU"
+            "DONNIE_MENU_LANG": "ru-RU"
           }
         },
         {
           "label": "日本語",
           "set": {
-            "SIXMOON_MENU_LANG": "ja-JP"
+            "DONNIE_MENU_LANG": "ja-JP"
           }
         },
         {
           "label": "한국어",
           "set": {
-            "SIXMOON_MENU_LANG": "ko-KR"
+            "DONNIE_MENU_LANG": "ko-KR"
           }
         },
         {
           "label": "中文 (简体)",
           "set": {
-            "SIXMOON_MENU_LANG": "zh-Hans"
+            "DONNIE_MENU_LANG": "zh-Hans"
           }
         },
         {
           "label": "中文 (繁體)",
           "set": {
-            "SIXMOON_MENU_LANG": "zh-Hant"
+            "DONNIE_MENU_LANG": "zh-Hant"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_LANG": ""
+        "DONNIE_MENU_LANG": ""
       }
     },
     {
@@ -834,30 +834,30 @@
         {
           "label": "Same as the game's",
           "set": {
-            "SIXMOON_MENU_UI_LANG": ""
+            "DONNIE_MENU_UI_LANG": ""
           }
         },
         {
           "label": "Português",
           "set": {
-            "SIXMOON_MENU_UI_LANG": "pt-BR"
+            "DONNIE_MENU_UI_LANG": "pt-BR"
           }
         },
         {
           "label": "English",
           "set": {
-            "SIXMOON_MENU_UI_LANG": "en-US"
+            "DONNIE_MENU_UI_LANG": "en-US"
           }
         },
         {
           "label": "Español",
           "set": {
-            "SIXMOON_MENU_UI_LANG": "es-ES"
+            "DONNIE_MENU_UI_LANG": "es-ES"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MENU_UI_LANG": ""
+        "DONNIE_MENU_UI_LANG": ""
       }
     },
     {
@@ -868,18 +868,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_FPS_LINE": "0"
+            "DONNIE_FPS_LINE": "0"
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_FPS_LINE": "1"
+            "DONNIE_FPS_LINE": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_FPS_LINE": "0"
+        "DONNIE_FPS_LINE": "0"
       }
     },
     {
@@ -890,18 +890,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_NOTICE": ""
+            "DONNIE_NOTICE": ""
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_NOTICE": "0"
+            "DONNIE_NOTICE": "0"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_NOTICE": ""
+        "DONNIE_NOTICE": ""
       }
     },
     {
@@ -912,18 +912,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_PANEL": "0"
+            "DONNIE_PANEL": "0"
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_PANEL": "1"
+            "DONNIE_PANEL": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_PANEL": "0"
+        "DONNIE_PANEL": "0"
       }
     },
     {
@@ -934,40 +934,40 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_FULLSCREEN": ""
+            "DONNIE_FULLSCREEN": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_FULLSCREEN": "1"
+            "DONNIE_FULLSCREEN": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_FULLSCREEN": ""
+        "DONNIE_FULLSCREEN": ""
       }
     },
     {
       "id": "mnk",
       "label": "Controls: Mouse and keyboard",
-      "help": "On: play with a keyboard and mouse, and the game shows key prompts. The keys and sensitivity are in bindings.ini, in %LOCALAPPDATA%\\sixmoon. Off: controllers only.",
+      "help": "On: play with a keyboard and mouse, and the game shows key prompts. The keys and sensitivity are in bindings.ini, in %LOCALAPPDATA%\\donnie. Off: controllers only.",
       "choices": [
         {
           "label": "Off",
           "set": {
-            "SIXMOON_MNK": ""
+            "DONNIE_MNK": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_MNK": "1"
+            "DONNIE_MNK": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MNK": ""
+        "DONNIE_MNK": ""
       }
     },
     {
@@ -978,66 +978,66 @@
         {
           "label": "1",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.0005"
+            "DONNIE_MOUSE_SENS": "0.0005"
           }
         },
         {
           "label": "2",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.00075"
+            "DONNIE_MOUSE_SENS": "0.00075"
           }
         },
         {
           "label": "3",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.001"
+            "DONNIE_MOUSE_SENS": "0.001"
           }
         },
         {
           "label": "4",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.00125"
+            "DONNIE_MOUSE_SENS": "0.00125"
           }
         },
         {
           "label": "5 (default)",
           "set": {
-            "SIXMOON_MOUSE_SENS": ""
+            "DONNIE_MOUSE_SENS": ""
           }
         },
         {
           "label": "6",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.00175"
+            "DONNIE_MOUSE_SENS": "0.00175"
           }
         },
         {
           "label": "7",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.002"
+            "DONNIE_MOUSE_SENS": "0.002"
           }
         },
         {
           "label": "8",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.0025"
+            "DONNIE_MOUSE_SENS": "0.0025"
           }
         },
         {
           "label": "9",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.003"
+            "DONNIE_MOUSE_SENS": "0.003"
           }
         },
         {
           "label": "10",
           "set": {
-            "SIXMOON_MOUSE_SENS": "0.004"
+            "DONNIE_MOUSE_SENS": "0.004"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MOUSE_SENS": ""
+        "DONNIE_MOUSE_SENS": ""
       }
     },
     {
@@ -1048,30 +1048,30 @@
         {
           "label": "Auto",
           "set": {
-            "SIXMOON_CONTROLS": ""
+            "DONNIE_CONTROLS": ""
           }
         },
         {
           "label": "Keyboard",
           "set": {
-            "SIXMOON_CONTROLS": "keyboard"
+            "DONNIE_CONTROLS": "keyboard"
           }
         },
         {
           "label": "Gamepad",
           "set": {
-            "SIXMOON_CONTROLS": "gamepad"
+            "DONNIE_CONTROLS": "gamepad"
           }
         },
         {
           "label": "DualSense (native)",
           "set": {
-            "SIXMOON_CONTROLS": "dualsense"
+            "DONNIE_CONTROLS": "dualsense"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_CONTROLS": ""
+        "DONNIE_CONTROLS": ""
       }
     },
     {
@@ -1082,18 +1082,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_VEHICLE_AUTO_CENTER": ""
+            "DONNIE_VEHICLE_AUTO_CENTER": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_VEHICLE_AUTO_CENTER": "1"
+            "DONNIE_VEHICLE_AUTO_CENTER": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_VEHICLE_AUTO_CENTER": ""
+        "DONNIE_VEHICLE_AUTO_CENTER": ""
       }
     },
     {
@@ -1104,18 +1104,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_MOUSE_CAPTURE": ""
+            "DONNIE_MOUSE_CAPTURE": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_MOUSE_CAPTURE": "1"
+            "DONNIE_MOUSE_CAPTURE": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MOUSE_CAPTURE": ""
+        "DONNIE_MOUSE_CAPTURE": ""
       }
     },
     {
@@ -1126,18 +1126,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_ADVISOR": "0"
+            "DONNIE_ADVISOR": "0"
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_ADVISOR": "1"
+            "DONNIE_ADVISOR": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_ADVISOR": "0"
+        "DONNIE_ADVISOR": "0"
       }
     },
     {
@@ -1148,18 +1148,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_MOVIE_GATE": ""
+            "DONNIE_MOVIE_GATE": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_MOVIE_GATE": "1"
+            "DONNIE_MOVIE_GATE": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_MOVIE_GATE": ""
+        "DONNIE_MOVIE_GATE": ""
       }
     },
     {
@@ -1170,72 +1170,72 @@
         {
           "label": "0% (off)",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0"
+            "DONNIE_SHADOW_LIFT": "0"
           }
         },
         {
           "label": "10%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.03"
+            "DONNIE_SHADOW_LIFT": "0.03"
           }
         },
         {
           "label": "20%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.06"
+            "DONNIE_SHADOW_LIFT": "0.06"
           }
         },
         {
           "label": "30%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.09"
+            "DONNIE_SHADOW_LIFT": "0.09"
           }
         },
         {
           "label": "40%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.12"
+            "DONNIE_SHADOW_LIFT": "0.12"
           }
         },
         {
           "label": "50%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.15"
+            "DONNIE_SHADOW_LIFT": "0.15"
           }
         },
         {
           "label": "60%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.18"
+            "DONNIE_SHADOW_LIFT": "0.18"
           }
         },
         {
           "label": "70%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.21"
+            "DONNIE_SHADOW_LIFT": "0.21"
           }
         },
         {
           "label": "80%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.24"
+            "DONNIE_SHADOW_LIFT": "0.24"
           }
         },
         {
           "label": "90%",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.27"
+            "DONNIE_SHADOW_LIFT": "0.27"
           }
         },
         {
           "label": "100% (most)",
           "set": {
-            "SIXMOON_SHADOW_LIFT": "0.3"
+            "DONNIE_SHADOW_LIFT": "0.3"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_SHADOW_LIFT": "0"
+        "DONNIE_SHADOW_LIFT": "0"
       }
     },
     {
@@ -1246,18 +1246,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_PROBE_NEUTRAL": "0.3"
+            "DONNIE_PROBE_NEUTRAL": "0.3"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_PROBE_NEUTRAL": "0"
+            "DONNIE_PROBE_NEUTRAL": "0"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_PROBE_NEUTRAL": "0.3"
+        "DONNIE_PROBE_NEUTRAL": "0.3"
       }
     },
     {
@@ -1268,24 +1268,24 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_PAINTED_EVERY": ""
+            "DONNIE_PAINTED_EVERY": ""
           }
         },
         {
           "label": "Every frame",
           "set": {
-            "SIXMOON_PAINTED_EVERY": "1"
+            "DONNIE_PAINTED_EVERY": "1"
           }
         },
         {
           "label": "Every 4 frames",
           "set": {
-            "SIXMOON_PAINTED_EVERY": "4"
+            "DONNIE_PAINTED_EVERY": "4"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_PAINTED_EVERY": ""
+        "DONNIE_PAINTED_EVERY": ""
       }
     },
     {
@@ -1296,18 +1296,18 @@
         {
           "label": "On",
           "set": {
-            "SIXMOON_THIN": "1"
+            "DONNIE_THIN": "1"
           }
         },
         {
           "label": "Off",
           "set": {
-            "SIXMOON_THIN": ""
+            "DONNIE_THIN": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_THIN": ""
+        "DONNIE_THIN": ""
       }
     },
     {
@@ -1318,18 +1318,18 @@
         {
           "label": "8",
           "set": {
-            "SIXMOON_JOIN_PARTS": "8"
+            "DONNIE_JOIN_PARTS": "8"
           }
         },
         {
           "label": "1 (off)",
           "set": {
-            "SIXMOON_JOIN_PARTS": ""
+            "DONNIE_JOIN_PARTS": ""
           }
         }
       ],
       "defaults": {
-        "SIXMOON_JOIN_PARTS": ""
+        "DONNIE_JOIN_PARTS": ""
       }
     },
     {
@@ -1340,18 +1340,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_ASYNC_SUBMIT": ""
+            "DONNIE_ASYNC_SUBMIT": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_ASYNC_SUBMIT": "1"
+            "DONNIE_ASYNC_SUBMIT": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_ASYNC_SUBMIT": ""
+        "DONNIE_ASYNC_SUBMIT": ""
       }
     },
     {
@@ -1362,18 +1362,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_NARROW_BARRIERS": ""
+            "DONNIE_NARROW_BARRIERS": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_NARROW_BARRIERS": "1"
+            "DONNIE_NARROW_BARRIERS": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_NARROW_BARRIERS": ""
+        "DONNIE_NARROW_BARRIERS": ""
       }
     },
     {
@@ -1384,18 +1384,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_PLACED_FILLS": ""
+            "DONNIE_PLACED_FILLS": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_PLACED_FILLS": "1"
+            "DONNIE_PLACED_FILLS": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_PLACED_FILLS": ""
+        "DONNIE_PLACED_FILLS": ""
       }
     },
     {
@@ -1406,18 +1406,18 @@
         {
           "label": "Off",
           "set": {
-            "SIXMOON_IME_ENGLISH": ""
+            "DONNIE_IME_ENGLISH": ""
           }
         },
         {
           "label": "On",
           "set": {
-            "SIXMOON_IME_ENGLISH": "1"
+            "DONNIE_IME_ENGLISH": "1"
           }
         }
       ],
       "defaults": {
-        "SIXMOON_IME_ENGLISH": ""
+        "DONNIE_IME_ENGLISH": ""
       }
     }
   ],
@@ -1431,7 +1431,7 @@
     {
       "id": "logs",
       "label": "Logs",
-      "help": "sixmoon's logs, which go with a bug report.",
+      "help": "donnie's logs, which go with a bug report.",
       "open": "logs"
     }
   ],
