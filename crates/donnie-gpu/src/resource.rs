@@ -4332,8 +4332,25 @@ pub(crate) fn buffer_bytes(this: This) -> Option<(*mut u8, u64)> {
     if this.is_null() {
         return None;
     }
+    if !plausible_object(this as usize) {
+        // Uma cópia nomeou 0xc000000258a98ace (um valor marcado, não um
+        // objeto), e lê-lo encerrou o processo depois de 93 minutos. Do
+        // Darner (trustno1-coder e contribuidores, tyr0nsur/Darner, commit
+        // 8d4ca16, GPL-3.0; issue #120 deles).
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| tracing::warn!(resource = ?this, "copy names no resource; left out"));
+        return None;
+    }
     let r = resource(this);
     (r.desc.dimension == BUFFER).then(|| (r.data(), r.desc.width))
+}
+
+/// Se `at` pode ser um objeto do runtime: um endereço de modo usuário
+/// (canônico, abaixo da linha de 47 bits) alinhado a 8 bytes. Não custa nada,
+/// ao contrário de [`is_resource`], que lê o objeto. Do Darner
+/// (tyr0nsur/Darner, GPL-3.0).
+fn plausible_object(at: usize) -> bool {
+    at >> 47 == 0 && at.is_multiple_of(align_of::<usize>())
 }
 
 impl Resource {
@@ -5128,6 +5145,13 @@ pub(crate) fn test_buffer(width: u64) -> This {
 mod tests {
     use super::*;
     use crate::object::slot;
+
+    #[test]
+    fn tagged_values_are_no_objects() {
+        assert!(!plausible_object(0xc000_0002_58a9_8ace));
+        assert!(!plausible_object(0x0000_0258_aae7_2b04));
+        assert!(plausible_object(0x0000_0258_aae7_2b00));
+    }
 
     #[test]
     fn unregistering_page_pools_reclaims_their_records() {
