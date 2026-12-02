@@ -8489,6 +8489,50 @@ impl Host {
         self.send_late(lists, order, parts);
     }
 
+    /// Se a memória compartilhada da placa (NON_LOCAL, o pedaço da RAM que o
+    /// Windows dá a ela: metade) passou de `DONNIE_SEGMENT_TIGHT` porcento do
+    /// orçamento (92 por padrão, sai 10 pontos abaixo, olhada no máximo a cada
+    /// 100 ms; 0 desliga). Apertada, `send_late` solta listas ociosas e espera
+    /// os voos em andamento, para os alocadores de comandos nunca ficarem sem
+    /// memória (0x8007000E num PC de 16 GB sem Resizable BAR). A varredura de
+    /// cada segundo (`crate::residency`, pressão compartilhada) é lenta demais
+    /// para um surto de envios ao entrar no mundo. (Porte de eikkapine/jaxe
+    /// host.rs `shared_tight`, GPL-3.0.)
+    fn shared_tight(&self) -> bool {
+        use std::sync::atomic::{AtomicBool, AtomicU64};
+        static TIGHT_PCT: OnceLock<u64> = OnceLock::new();
+        static TIGHT: AtomicBool = AtomicBool::new(false);
+        static LOOKED: AtomicU64 = AtomicU64::new(0);
+        let pct = *TIGHT_PCT.get_or_init(|| {
+            std::env::var("DONNIE_SEGMENT_TIGHT").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(92)
+        });
+        if pct == 0 {
+            return false;
+        }
+        let now = now_ms();
+        let last = LOOKED.load(Ordering::Relaxed);
+        if now >= last + 100
+            && LOOKED.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+            && let Some([_, _, s_budget, s_used]) = self.video_memory()
+            && s_budget > 0
+        {
+            let was = TIGHT.load(Ordering::Relaxed);
+            let line = if was { pct.saturating_sub(10) } else { pct };
+            let tight = u128::from(s_used) * 100 > u128::from(s_budget) * u128::from(line);
+            if TIGHT.swap(tight, Ordering::Relaxed) != tight {
+                tracing::info!(
+                    tight,
+                    shared_mb = s_used >> 20,
+                    shared_budget_mb = s_budget >> 20,
+                    threshold_pct = line,
+                    "shared GPU memory (NON_LOCAL) {} {line}% of budget (DONNIE_SEGMENT_TIGHT=0: off)",
+                    if tight { "exceeded; settling flights and trimming idle lists" } else { "recovered; resuming ahead flights" }
+                );
+            }
+        }
+        TIGHT.load(Ordering::Relaxed)
+    }
+
     fn send_late(&self, lists: Vec<crate::list::Detached>, order: Vec<usize>, parts: &[usize]) {
         let apart = split_send();
         let sent = {
@@ -8528,10 +8572,16 @@ impl Host {
         }
         LATE_STATS[0].fetch_add(1, Ordering::Relaxed);
         RELAY_MOVED.notify_one();
+        let tight = self.shared_tight();
+        if tight && idle_reclaim() {
+            crate::list::trim_idle(now_ms());
+        }
         if told && !late_writes() {
             self.settle(&mut submitted, WHY_WRITES);
         } else if sizes {
             self.settle(&mut submitted, WHY_READ);
+        } else if tight {
+            self.settle(&mut submitted, WHY_MOST);
         } else if most && relay_exact() {
             // Until there are fewer, not until there are none.
             relay_wait(WHY_MOST, |line| line.lists < late_most());
