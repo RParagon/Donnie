@@ -205,7 +205,7 @@ const KEPT: &[&str] = &[
 
 /// A `DONNIE_...` variable (in any case, as Windows reads the names) that is not a kept path.
 fn stale_switch(name: &str) -> bool {
-    name.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("DONNIE_")) && !KEPT.iter().any(|kept| name.eq_ignore_ascii_case(kept))
+    name.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("DONNIE_")) && !KEPT.iter().any(|kept| name.eq_ignore_ascii_case(kept))
 }
 
 const FG_TYPES: [&str; 4] = ["auto", "dlss", "fsr", "fsr4"];
