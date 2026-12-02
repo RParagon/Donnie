@@ -793,6 +793,11 @@ fn needs_nvidia(item: &Item) -> bool {
 /// Streamline checks at the start). A card whose name is not known counts as
 /// one: nothing is held back for want of a name.
 fn nvidia_card() -> bool {
+    // Nos testes, a placa é a de quem roda (o CI não tem NVIDIA, e outro teste deixa a placa virtual do Windows
+    // registrada): os testes do menu contam com o DLSS disponível.
+    if cfg!(test) {
+        return true;
+    }
     static NVIDIA: OnceLock<bool> = OnceLock::new();
     *NVIDIA.get_or_init(|| crate::streamline::adapter_name().is_none_or(|n| n.to_ascii_uppercase().contains("NVIDIA")))
 }

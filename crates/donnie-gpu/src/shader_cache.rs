@@ -107,7 +107,6 @@ const KEYED: &[&str] = &[
     "DONNIE_LIGHT_ATLAS_WIDE",
     "DONNIE_LEGACY_MAD",
     "DONNIE_SIZE_QUERIES_KEPT",
-    "DONNIE_VIEW_HEAP_BITS",
 ];
 
 /// What identifies a translation beside its container: the translator
@@ -136,6 +135,10 @@ fn build() -> [u8; 32] {
             bytes.extend_from_slice(name.as_bytes());
             append_setting_value(&mut bytes, std::env::var_os(name).as_deref());
         }
+        // O tamanho do heap de views (o dobro na AMD) muda o slot nulo das traduções, mas quem lê a variável é o
+        // host (`descriptor::host`), não o tradutor: fica na chave por aqui, fora da lista que o teste confere.
+        bytes.extend_from_slice(b"DONNIE_VIEW_HEAP_BITS");
+        append_setting_value(&mut bytes, std::env::var_os("DONNIE_VIEW_HEAP_BITS").as_deref());
         // `DONNIE_BVH_MISS` is in that list by its value, but whether rays
         // miss every node is that and the title's builder being off
         // (`donnie_shader::emit::bvh_miss`). `donnie play` sets the switch
