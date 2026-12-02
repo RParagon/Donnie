@@ -20,7 +20,18 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      # O repositório é SHA-256: o actions/checkout busca pelo hash e falha ("couldn't find remote ref").
+      # Aqui o git busca pela referência (branch, tag ou PR) e confere que chegou o commit certo.
+      - name: Código (repositório SHA-256)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q --depth=1 origin "+$GITHUB_REF:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+          got=$(git rev-parse HEAD)
+          [ "$got" = "$GITHUB_SHA" ] || echo "aviso: HEAD $got, evento $GITHUB_SHA (a referência andou)"
       # The version and components pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2

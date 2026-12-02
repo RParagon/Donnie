@@ -40,7 +40,18 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v5
+      # O repositório é SHA-256: o actions/checkout busca pelo hash e falha ("couldn't find remote ref").
+      # Aqui o git busca pela referência (branch, tag ou PR) e confere que chegou o commit certo.
+      - name: Código (repositório SHA-256)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q --depth=1 origin "+$GITHUB_REF:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+          got=$(git rev-parse HEAD)
+          [ "$got" = "$GITHUB_SHA" ] || echo "aviso: HEAD $got, evento $GITHUB_SHA (a referência andou)"
 
       - name: Versão
         shell: bash
@@ -111,5 +122,5 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "donnie-v$VERSAO" donnie-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Donnie $VERSAO" \
+            --target "$GITHUB_REF_NAME" --title "Donnie $VERSAO" \
             --notes "Donnie $VERSAO para o Launcher do Rafa. Abra pelo launcher (port Donnie). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-v$VERSAO-source.zip."
