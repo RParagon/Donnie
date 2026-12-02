@@ -733,34 +733,47 @@ impl HostPipeline {
             // new name keeps such entries, stored before, from being
             // looked up again.
             let mesh_shader = &stages[0].0;
-            let linked_ms;
-            let linked_ps;
+            // Um programa mesh cujas saídas passam dos 32 KiB do D3D12 vai sem
+            // as que o programa de pixel deste pipeline nunca lê, e este com as
+            // entradas correspondentes (`mesh_link`, ligado por padrão).
+            // Um par que não se liga é feito como traduzido (o que todo par
+            // assim recebia antes), não perdido: antes, com a ligação
+            // opcional, uma falha aqui derrubava o pipeline. Como em Darner
+            // (tyr0nsur/Darner, `pipeline/host.rs`), GPL-3.0.
+            let linked;
             let mut ms = code(0);
             let mut ps = code(1);
             if mesh_shader.translated()?.mesh_requires_link {
                 use crate::shader_cache::{linked_shader, MeshLink};
-                linked_ps = stages
-                    .get(1)
-                    .map(|(pixel, _)| {
-                        linked_shader(
-                            &pixel.container,
-                            MeshLink::Pixel { masked: pixel.masked },
-                        )
-                    })
-                    .transpose()
-                    .inspect_err(|error| tracing::warn!(%error, ?shaders, "pixel signature link failed"))
-                    .ok()?;
-                let pixel_dxil = linked_ps.as_ref().map(|pixel| pixel.dxil.as_slice());
-                linked_ms = linked_shader(&mesh_shader.container, MeshLink::Mesh(pixel_dxil))
-                    .inspect_err(|error| tracing::warn!(%error, ?shaders, "mesh signature link failed"))
-                    .ok()?;
+                let link = || -> Result<_, String> {
+                    let pixel = stages
+                        .get(1)
+                        .map(|(pixel, _)| linked_shader(&pixel.container, MeshLink::Pixel { masked: pixel.masked }))
+                        .transpose()
+                        .map_err(|error| format!("pixel: {error}"))?;
+                    let pixel_dxil = pixel.as_ref().map(|pixel| pixel.dxil.as_slice());
+                    let mesh = linked_shader(&mesh_shader.container, MeshLink::Mesh(pixel_dxil))
+                        .map_err(|error| format!("mesh: {error}"))?;
+                    Ok((mesh, pixel))
+                };
+                linked = link()
+                    .inspect_err(|error| tracing::warn!(%error, ?shaders, "mesh signature link failed: the pair as translated"))
+                    .ok();
+                // Ligado e ainda além do limite: dito, para o painel.
+                if let Some((mesh, _)) = &linked
+                    && donnie_shader::emit::mesh_requires_link(&mesh.dxil).unwrap_or(false)
+                {
+                    tracing::warn!(?shaders, "mesh: saídas além de 32 KiB mesmo ligadas ao programa de pixel");
+                }
                 let bytecode = |bytes: &[u8]| D3D12_SHADER_BYTECODE {
                     pShaderBytecode: bytes.as_ptr().cast(),
                     BytecodeLength: bytes.len(),
                 };
-                ms = bytecode(&linked_ms.dxil);
-                if let Some(shader) = &linked_ps {
-                    ps = bytecode(&shader.dxil);
+                if let Some((mesh, pixel)) = &linked {
+                    ms = bytecode(&mesh.dxil);
+                    if let Some(pixel) = pixel {
+                        ps = bytecode(&pixel.dxil);
+                    }
                 }
             }
             let name = super::library::name(

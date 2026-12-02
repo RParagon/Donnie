@@ -276,13 +276,22 @@ fn make_for(device: &ID3D12Device) -> windows::core::Result<Clamp> {
 /// dispatch packets and group numbers are the same; D3D12 does not look at
 /// indirect counts.
 ///
-/// An NVIDIA card runs them too (`card_runs_wide_indirect_dispatches` on an
-/// RTX 5090: every group of 67,440, 115,200 and 2^20, each under its own
-/// number). There the cut cost more than the lowest tiles: with the scene at
-/// 3840x2160 (DLAA) the two lists hold 259,200 tiles, at most 131,070 of them
-/// ran, and the tiles left out kept an earlier frame's light: streaks and
-/// blocks across faces wherever something moved. Other cards stay at 65,535
-/// unless `DONNIE_INDIRECT_WIDE=force`.
+/// Uma NVIDIA também os rodou num teste (`card_runs_wide_indirect_dispatches`
+/// numa RTX 5090: todos os grupos de 67.440, 115.200 e 2^20, cada um com seu
+/// número), e desde a 1.0 eles iam inteiros para lá por padrão. Mas os
+/// relatórios de "device removed 0x887A0006 / the device was lost before
+/// fence value" vêm só de placas de ondas de 32 lanes (NVIDIA RTX 20 a 50,
+/// GTX 16, Intel Arc), nunca de AMD, e uma contagem acima de 65.535 está fora
+/// do que o D3D12 promete que um driver aceita. Então só a AMD os roda
+/// inteiros; nas outras, um dispatch de mais de 65.535 grupos em x de um
+/// programa que recebe o número do seu primeiro grupo roda em partes de
+/// 65.535 ([`bound_split`], `donnie_shader::emit::split_dispatch`) e nenhum
+/// tile se perde (a 3840x2160 as duas listas têm 259.200 tiles: cortados, os
+/// que ficavam de fora guardavam a luz de um quadro anterior, riscos nos
+/// rostos). Portado de Whiplash-NVIDIA (`crates/victory-gpu/src/indirect.rs`
+/// `widest`, `splits`, GPL-3.0). `DONNIE_INDIRECT_WIDE=1`: os da NVIDIA voltam
+/// a ir inteiros, como antes; `=force`: os de qualquer placa; `=0`: nenhum,
+/// nem os da AMD.
 fn widest(wide_card: bool) -> u32 {
     let asked = std::env::var("DONNIE_INDIRECT_WIDE").ok();
     let forced = asked.as_deref() == Some("force");
@@ -308,10 +317,16 @@ pub(crate) fn amd(device: &ID3D12Device) -> bool {
     vendor(device) == Some(0x1002)
 }
 
-/// Whether `device`'s card runs indirect dispatches of more than 65,535
-/// groups in x as asked ([`widest`]): AMD's and NVIDIA's.
+/// Se a placa de `device` roda dispatches indiretos de mais de 65.535 grupos
+/// em x como pedidos ([`widest`]): a da AMD; a da NVIDIA só com
+/// `DONNIE_INDIRECT_WIDE=1` (o comportamento antigo, que era o padrão).
 fn wide_card(device: &ID3D12Device) -> bool {
-    matches!(vendor(device), Some(0x1002 | 0x10de))
+    let nvidia_too = std::env::var("DONNIE_INDIRECT_WIDE").is_ok_and(|v| v.trim() == "1");
+    match vendor(device) {
+        Some(0x1002) => true,
+        Some(0x10de) => nvidia_too,
+        _ => false,
+    }
 }
 
 /// Whether a record that does not fit in what is left of its list's budget
@@ -415,6 +430,166 @@ pub(crate) fn bound_ahead(
     let bytes = validate_layout(spec, src.1, None)?;
     let (c, budget, dst) = (clamp()?, list.budget()?, list.indirect_scratch(bytes)?);
     clamp_into(list, c, &dst, budget, src, None, spec, (true, wait)).then_some(dst)
+}
+
+/// Os grupos de uma parte de um dispatch em partes ([`bound_split`]) e os
+/// bytes de um registro de parte ao próximo.
+pub(crate) const PART: u32 = 65_535;
+pub(crate) const PART_BYTES: u64 = 12;
+/// As partes de um dispatch em partes: o mínimo (2), o padrão (4, 262.140
+/// grupos, que cobrem as passadas de tiles 8x4 a 3840x2160, 259.200) e o
+/// máximo (16 = 1.048.560 grupos, abaixo do `GROUPS` do clamp, 2^20).
+const SPLIT_MIN: u32 = 2;
+const SPLIT: u32 = 4;
+const SPLIT_MOST: u32 = 16;
+const _: () = assert!(SPLIT_MOST * PART <= 1 << 20, "as partes cabem no que um dispatch roda");
+
+/// Se o host roda os dispatches de mais de [`PART`] grupos em x em partes
+/// (`donnie_shader::emit::split_dispatch`, por padrão nas placas de 32
+/// lanes): não onde a placa os roda inteiros ([`widest`], os 2^20 da AMD),
+/// que fica como está. Portado de Whiplash-NVIDIA (`splits`, GPL-3.0).
+pub(crate) fn splits() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = donnie_shader::emit::split_dispatch() && host().is_some_and(|h| widest(wide_card(&h.device)) == PART);
+        if on {
+            tracing::info!(parts = split(), "dispatches de mais de 65.535 grupos em x rodam em partes (DONNIE_SPLIT_DISPATCH)");
+        }
+        on
+    })
+}
+
+/// As partes de um dispatch indireto em partes ([`bound_split`]):
+/// `DONNIE_SPLIT_PARTS=<n>`, lido uma vez, de 2 a 16; sem ele (ou com outra
+/// coisa, com um aviso) [`SPLIT`].
+pub(crate) fn split() -> u32 {
+    static PARTS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *PARTS.get_or_init(|| {
+        let value = std::env::var_os("DONNIE_SPLIT_PARTS").map(|v| v.to_string_lossy().into_owned());
+        let (parts, taken) = split_from(value.as_deref());
+        if !taken {
+            tracing::warn!(value = value.as_deref().unwrap_or(""), "DONNIE_SPLIT_PARTS aceita de 2 a 16: {SPLIT} partes");
+        }
+        parts
+    })
+}
+
+/// As partes que `value` (o texto do interruptor, se houver) pede, e se foi
+/// aceito: sem ele, [`SPLIT`] e aceito; algo que não seja um número de
+/// [`SPLIT_MIN`] a [`SPLIT_MOST`], [`SPLIT`] e não aceito.
+fn split_from(value: Option<&str>) -> (u32, bool) {
+    match value.map(|v| v.trim().parse::<u32>()) {
+        None => (SPLIT, true),
+        Some(Ok(n)) if (SPLIT_MIN..=SPLIT_MOST).contains(&n) => (n, true),
+        Some(_) => (SPLIT, false),
+    }
+}
+
+/// As linhas de [`SOURCE`] que o clamp de um dispatch em partes
+/// ([`parts_source`]) troca: o limite dos grupos e a escrita do registro.
+const BOUND_LINE: &str = "        g = min(g, uint3(g.x <= WIDEST ? WIDEST : 65535u, 65535u, 65535u));\n";
+const STORE_LINE: &str = "        dst_args.Store3(dst_at, groups);\n";
+
+/// O texto do clamp de um dispatch em `parts` partes ([`bound_split`]):
+/// [`SOURCE`], em que um registro de dispatch de uma dimensão (y e z no
+/// máximo um) e no máximo `parts` x 65.535 grupos fica com seus grupos e é escrito
+/// como `parts` registros [`PART_BYTES`] distantes: o k-ésimo tem os 65.535
+/// grupos em x a partir de 65.535 k, ou o que sobrar (nenhum: um registro
+/// vazio), e y e z. Qualquer outro registro é limitado como [`SOURCE`] o
+/// limita, no primeiro registro, e os outros ficam vazios. [`SOURCE`] não muda.
+fn parts_source(parts: u32) -> String {
+    let bound = format!(
+        "{BOUND_LINE}        // Em partes: uma dimensão, e não o lixo de um registro que ninguém escreveu.\n        \
+         if (wide.y <= 1u && wide.z <= 1u && wide.x <= PARTS * 65535u) {{\n            g.x = wide.x;\n        }}\n"
+    );
+    let store = "        for (uint part = 0; part < PARTS; part++) {\n            uint before = part * 65535u;\n            \
+                 uint x = groups.x > before ? min(groups.x - before, 65535u) : 0u;\n            \
+                 dst_args.Store3(dst_at + part * 12u, uint3(x, groups.yz));\n        }\n        return;\n";
+    let source = SOURCE
+        .replacen(BOUND_LINE, &format!("        uint3 wide = g;\n{bound}"), 1)
+        .replacen(STORE_LINE, store, 1);
+    format!("#define PARTS {parts}u\n{source}")
+}
+
+/// O clamp dos dispatches em partes ([`parts_source`]), feito no primeiro, à
+/// parte, como [`clamp`] ([`crate::host::made_aside`]): enquanto não está
+/// feito, os dispatches são limitados inteiros, como sem o interruptor.
+fn parts_clamp() -> Option<&'static Clamp> {
+    static CLAMP: std::sync::OnceLock<Option<Clamp>> = std::sync::OnceLock::new();
+    static ASKED: std::sync::Once = std::sync::Once::new();
+    crate::host::made_aside(&CLAMP, &ASKED, "donnie-parts-clamp", || {
+        let made = host().ok_or_else(windows::core::Error::empty).and_then(|h| make_from(&h.device, &parts_source(split())));
+        match made {
+            Ok(c) => {
+                #[cfg(feature = "diagnostics")]
+                crate::host::name(&c.pso, || crate::replay::play::CLAMP_PARTS.into());
+                Some(c)
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "sem o clamp de dispatches em partes: eles são limitados inteiros");
+                None
+            }
+        }
+    })
+}
+
+/// Se dispatches podem ser limitados em partes: o clamp de partes está feito.
+pub(crate) fn parts_ready() -> bool {
+    parts_clamp().is_some()
+}
+
+/// [`bound`] para um registro de dispatch em `src` (no layout `spec` do
+/// título: um dispatch, um registro) de um programa que recebe o número do
+/// seu primeiro grupo (`donnie_shader::emit::USER_GROUP_BASE`): [`split`]
+/// registros seguidos no buffer de rascunho, um por parte ([`parts_source`]),
+/// que [`execute_parts`] roda. O buffer de rascunho e se ele tem as partes:
+/// onde não podem ser limitadas, o registro é limitado por [`bound`] para uma
+/// execução, como sem o interruptor. `None` só onde [`bound`] daria `None`.
+pub(crate) fn bound_split(
+    list: &HostList,
+    src: (&ID3D12Resource, u64),
+    spec: (u32, u32, u32),
+    wait: bool,
+) -> Option<(ID3D12Resource, bool)> {
+    let one = (2, 12, 1);
+    if let Some(c) = parts_clamp()
+        && validate_layout(one, src.1, None).is_some()
+        && let Some(budget) = list.budget()
+        && let Some(dst) = list.indirect_scratch(u64::from(split()) * PART_BYTES)
+        && clamp_into(list, c, &dst, budget, src, None, one, (false, wait))
+    {
+        return Some((dst, true));
+    }
+    bound(list, src, None, spec, wait).map(|dst| (dst, false))
+}
+
+/// Executa os `parts` registros que [`bound_split`] fez em `scratch` com
+/// `signature` (um dispatch, registros [`PART_BYTES`] distantes), cada um
+/// depois de pôr o primeiro grupo do programa (parâmetro raiz `param`, palavra
+/// `dword`) no da parte, e a palavra de volta em 0 depois da última. Uma parte
+/// sem grupos é executada como está, um dispatch vazio.
+///
+/// # Safety
+///
+/// `list` está aberta, com a assinatura raiz, o pipeline e as ligações do
+/// programa; `scratch` tem `parts` registros, no estado de argumentos
+/// indiretos; `signature` é de um argumento de dispatch, [`PART_BYTES`]
+/// distantes.
+pub(crate) unsafe fn execute_parts(
+    list: &ID3D12GraphicsCommandList,
+    signature: &ID3D12CommandSignature,
+    scratch: &ID3D12Resource,
+    (param, dword): (u32, u32),
+    parts: u32,
+) {
+    // SAFETY: como quem chama promete.
+    unsafe {
+        for part in 0..parts {
+            list.SetComputeRoot32BitConstant(param, part * PART, dword);
+            list.ExecuteIndirect(signature, 1, scratch, u64::from(part) * PART_BYTES, None, 0);
+        }
+        list.SetComputeRoot32BitConstant(param, 0, dword);
+    }
 }
 
 /// [`record_clamp`] into `list`'s scratch buffer `dst`, from the state
@@ -2214,6 +2389,32 @@ void main(uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
             return; // no host GPU here
         }
         assert!(super::clamp().is_some());
+    }
+
+    /// `DONNIE_SPLIT_PARTS`: sem ele, quatro partes (262.140 grupos, o 4K
+    /// nativo); de 2 a 16 aceito; o resto, quatro e um aviso.
+    #[test]
+    fn split_parts_setting_takes_two_to_sixteen() {
+        const { assert!(SPLIT * PART >= 259_200, "as partes padrão cobrem as passadas de tiles 8x4 a 4K") };
+        assert_eq!(split_from(None), (SPLIT, true));
+        assert_eq!(split_from(Some("2")), (2, true));
+        assert_eq!(split_from(Some(" 16 ")), (16, true));
+        assert_eq!(split_from(Some("1")), (SPLIT, false));
+        assert_eq!(split_from(Some("17")), (SPLIT, false));
+        assert_eq!(split_from(Some("muitas")), (SPLIT, false));
+    }
+
+    /// O clamp de partes troca as duas linhas de [`SOURCE`] que diz trocar;
+    /// se elas mudarem lá, o texto deixaria de ser o de partes.
+    #[test]
+    fn parts_source_replaces_its_lines() {
+        assert_eq!(SOURCE.matches(BOUND_LINE).count(), 1);
+        assert_eq!(SOURCE.matches(STORE_LINE).count(), 1);
+        let text = parts_source(4);
+        assert!(text.starts_with("#define PARTS 4u\n"));
+        assert!(text.contains("uint3 wide = g;"));
+        assert!(text.contains("dst_args.Store3(dst_at + part * 12u, uint3(x, groups.yz));"));
+        assert!(!text.contains(STORE_LINE));
     }
 
     #[test]

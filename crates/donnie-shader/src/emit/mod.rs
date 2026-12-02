@@ -93,6 +93,7 @@ mod cube_lod_tests;
 mod diff_tests;
 #[cfg(all(test, windows))]
 mod filter3d_tests;
+mod first_group;
 #[cfg(all(test, windows))]
 mod intersect_tests;
 #[cfg(all(windows, any(test, feature = "host")))]
@@ -138,6 +139,7 @@ pub use bitcode::census;
 pub use sampler::StaticSampler;
 pub use lower::{fault_tag, host_settings, lds_clamped, lds_clamped_mesh, sampled_marks_on, set_host_max_wave, set_host_rdna, with_pixel_mask, with_program};
 pub use rect::rect_list_gs;
+pub use first_group::{USER_GROUP_BASE, split_dispatch, take_no_room};
 pub use shader::{
     MEMORY_FAULTS, MEMORY_PAGES, MEMORY_READ_ONLY, PAIR_MISS_ENTRIES, ROOT_CBV_SPACE, SAMPLED_MARKS, SAMPLER_SPACE, SLOT_FAULTS, SLOT_MEET, SLOT_MEMORY, SLOT_PAIR_MISSES, SLOT_SAMPLED, SLOT_STRIDES,
     SLOT_STRIDES_COUNT, SLOT_TABLE_STRIDES, SLOT_VIEW_ADDRESSES, USER_DATA_SPACE, VIEW_INTEGER, VIEW_SIGNED, VIEW_STRIDE_BITS, USER_DISPATCH_THREADS_X, USER_MEMORY_BASE, USER_ROOT_ADDRESS, USER_VIEW_ADDRESS, USER_VIEW_BIAS, USER_PIXEL_MASK,
@@ -836,7 +838,12 @@ fn emit_strict(
         }
         // Each host wave as a wave of its own (`lower::with_local_waves`),
         // for programs still stopped where not every lane runs.
-        let local_on = std::env::var_os("DONNIE_WAVE_LOCAL").is_none_or(|v| v != "0") && !exact_elsewhere(&c.digest);
+        let local_env = std::env::var_os("DONNIE_WAVE_LOCAL").is_none_or(|v| v != "0");
+        let local_first = local_env && !exact_elsewhere(&c.digest);
+        // Um programa de forma exata que o guarda de `widen` recusou volta às ondas locais
+        // (aproximado, mas desenhado) em vez de ser recusado (`DONNIE_WIDE_UNIFORM`).
+        UNIFORM_REFUSED.set(false);
+        let local_on = || local_first || local_env && UNIFORM_REFUSED.get();
         // Where the wave operations are the allocation idiom
         // ([`lower::wave_local`]) that is exact. Other programs are taken
         // the same way last of all, each half-wave giving its own results
@@ -1027,7 +1034,7 @@ fn emit_strict(
         let water_portals = std::env::var_os("DONNIE_WATER_VOLUME_PORTALS").is_some_and(|v| v == "1")
             && c.digest == [0x4f, 0xa5, 0x83, 0x20, 0xd7, 0x61, 0xbf, 0x55, 0x81, 0x20, 0xf9, 0x2c, 0x19, 0xd3, 0x84, 0xaa]
             && threads == 64;
-        let wide_on = WIDE_FALLBACK.get() || wide_option.as_ref().map_or(scene_kernel || water_portals || EXACT_WIDE.contains(&c.digest), |v| v == "1");
+        let wide_on = WIDE_FALLBACK.get() || wide_option.as_ref().map_or(scene_kernel || water_portals || exact_wide(&c.digest), |v| v == "1");
         if std::env::var_os("DONNIE_WAVE_WHY").is_some() {
             eprintln!("WAVE64-DIGEST {:02x?}", c.digest);
         }
@@ -1133,7 +1140,7 @@ fn emit_strict(
                     break;
                 }
             }
-            if !local_on || exact_only {
+            if !local_on() || exact_only {
                 continue;
             }
             for (name, f) in &forms {
@@ -1155,7 +1162,7 @@ fn emit_strict(
                 }
             }
         }
-        if local_on && !exact_only {
+        if local_on() && !exact_only {
             // Last: every mask and lane read per host wave.
             if !strict {
                 for (name, f) in &forms {
@@ -1283,17 +1290,23 @@ enum WidenMode {
 ///    `rpo[header] <= rpo[latch]`) that contains any block in `needs` or `more`
 ///    is reducible and has ONLY strictly uniform exits and back-edges
 ///    (`Atom::Uniform` only, no `wave_any`, no `End`/`Indirect`).
+///
+/// Com `widened` (o guarda de [`widen`] no modo `All`, `DONNIE_WIDE_UNIFORM`): os ramos
+/// tomados pela onda inteira (os já alargados e os de `more`) contam como uniformes, e um
+/// latch alargado é aceito: alargado, o laço continua enquanto alguma lane da onda do console
+/// quer, e as duas ondas de 32 do host dão as mesmas voltas.
 fn safe_single_wave_widen(
     p: &ir::Program,
     st: &structure::Structured,
     rpo: &[usize],
     needs: &[usize],
     more: &[usize],
+    widened: Option<&std::collections::HashSet<usize>>,
     why: bool,
 ) -> bool {
     let n = p.blocks.len();
     // 1. Reject any widened branch that is a back-edge.
-    for &b in more {
+    for &b in more.iter().filter(|_| widened.is_none()) {
         if matches!(
             p.blocks[b].exit,
             ir::Exit::Branch { taken, not_taken } if rpo[taken] <= rpo[b] || rpo[not_taken] <= rpo[b]
@@ -1342,6 +1355,9 @@ fn safe_single_wave_widen(
     }
 
     let is_strictly_uniform = |u: usize| -> bool {
+        if widened.is_some_and(|w| w.contains(&u)) {
+            return true;
+        }
         match st.exits[u] {
             structure::LaneExit::Jump(_) => true,
             structure::LaneExit::Branch { when, .. } => {
@@ -1537,7 +1553,9 @@ fn fold_named(c: &Container) -> bool {
         })
     };
     let only = ONLY.get_or_init(|| texts("DONNIE_WAVE_FOLDED_ONLY"));
-    let skip = SKIP.get_or_init(|| texts("DONNIE_WAVE_FOLDED_SKIP"));
+    let skip = SKIP.get_or_init(|| {
+        texts("DONNIE_WAVE_FOLDED_SKIP").or_else(|| Some(UNFOLDED_BY_DEFAULT.iter().map(|t| t.to_string()).collect()))
+    });
     only.as_ref().is_none_or(holds) && !skip.as_ref().is_some_and(holds)
 }
 
@@ -1679,7 +1697,21 @@ fn widen(
         && lower::host_max_wave() == 32
         && !lower::half_meets()
         && matches!(native.io, crate::native::StageIo::Cs(cs) if cs.threads.iter().product::<u32>() > 64);
-    let rpo = (mode == WidenMode::SafeSingleWave).then(|| {
+    // O guarda (`DONNIE_WIDE_UNIFORM`): numa placa de 32 lanes, um grupo de uma onda de 64 do
+    // console são duas ondas do host que se encontram em barreiras de grupo. No modo `All` nada
+    // olhava os laços: um ramo alargado (e suas barreiras) dentro de um laço que cada lane deixa
+    // por conta própria fica numa barreira que uma das ondas pode não alcançar, o que o D3D12
+    // não define e que fez a placa se perder (runs 121-124, `ptfx_CS_lightAtlas_*`). Com ele, o
+    // mesmo teste do modo `SafeSingleWave` vale para todo alargamento desses grupos (com os
+    // ramos alargados contando como uniformes): barreiras só onde as duas ondas chegam as
+    // mesmas vezes. Um programa que não passa segue para as outras formas (dobrada, ondas
+    // locais) em vez de ir com barreiras em fluxo divergente.
+    let guard = mode == WidenMode::All
+        && uniform_guard()
+        && native.wave64
+        && lower::host_max_wave() == 32
+        && matches!(native.io, crate::native::StageIo::Cs(cs) if cs.threads.iter().product::<u32>() == 64);
+    let rpo = (mode == WidenMode::SafeSingleWave || guard).then(|| {
         let order = ir::reverse_postorder(&p.blocks);
         let mut idx = vec![usize::MAX; p.blocks.len()];
         for (i, &b) in order.iter().enumerate() {
@@ -1741,10 +1773,18 @@ fn widen(
             }
             return r;
         }
-        if let Some(rpo) = &rpo
-            && !safe_single_wave_widen(p, &st, rpo, &needs, &more, why)
-        {
-            return r;
+        if let Some(rpo) = &rpo {
+            let widened: std::collections::HashSet<usize> = wide.iter().chain(&more).copied().collect();
+            let ok = safe_single_wave_widen(p, &st, rpo, &needs, &more, guard.then_some(&widened), why);
+            if !ok {
+                if guard {
+                    UNIFORM_REFUSED.set(true);
+                    if why {
+                        eprintln!("WAVE64-WIDE refused: a barrier would stand where not both host waves arrive alike (DONNIE_WIDE_UNIFORM)");
+                    }
+                }
+                return r;
+            }
         }
         if mode == WidenMode::DriverLoop {
             // Only a single backward branch on the SCC just set by
@@ -1772,6 +1812,24 @@ fn widen(
         }
         wide.extend(more);
     }
+}
+
+thread_local! {
+    /// Se o guarda de [`widen`] recusou um alargamento do programa que esta thread traduz
+    /// (`DONNIE_WIDE_UNIFORM`): [`emit_strict`] deixa então as ondas locais tentarem também os
+    /// programas de [`exact_elsewhere`], para que o efeito saia aproximado em vez de sumir.
+    static UNIFORM_REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `DONNIE_WIDE_UNIFORM`: as barreiras de grupo da forma de ramos de onda inteira só onde as
+/// duas ondas do host de uma onda do console chegam as mesmas vezes ([`widen`]). Ligado por
+/// padrão; `=0` volta ao de antes. Faz parte da tradução: o cache de shaders tem a chave.
+/// Ideia de Whiplash-NVIDIA (`crates/victory-shader/src/emit/group_uniform.rs`: barreiras só
+/// em blocos que todo o grupo alcança), GPL-3.0; aqui com o teste que o Donnie já tinha para
+/// os grupos de uma onda.
+fn uniform_guard() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DONNIE_WIDE_UNIFORM").is_none_or(|v| v != "0"))
 }
 
 /// Whether a translation asks for wider waves than the host's: 64 lanes on a host of
@@ -4911,7 +4969,7 @@ fn exact_elsewhere(digest: &[u8; 16]) -> bool {
     if *OFF.get_or_init(|| std::env::var_os("DONNIE_WATER_LOCAL").is_some_and(|v| v == "1")) {
         return false;
     }
-    EXACT_WIDE.contains(digest) || matches!(
+    exact_wide(digest) || matches!(
         digest,
         // `tiled_lighting:CS_MaterialTilesInitial`: each half of a tile listed it by its own
         // pixels' materials; tiles came out of the lists and were never lit (black blocks in
@@ -4944,6 +5002,32 @@ fn loops_whole(digest: &[u8; 16]) -> bool {
 /// result for the whole console wave taken by halves is two half-wave results: tile and
 /// culling lists that drop entries, shadow masks and light clusters by halves.
 /// `DONNIE_WATER_LOCAL=1`: by halves, as before.
+/// [`EXACT_WIDE`], menos o atlas de luz das partículas
+/// (`ptx_prerender:ptfx_CS_lightAtlas_Sprite` e `_Trail`) a menos que
+/// `DONNIE_LIGHT_ATLAS_WIDE=1`. Foram esses dois que perderam a placa na forma de ramos de
+/// onda inteira (runs 121-124), e a lista os tinha posto de volta nela. São laços de luz em
+/// clusters: a onda junta (min/max, OR das máscaras) e percorre os bits; toda operação de
+/// onda é uma união, então cada metade de 32 fazendo a sua (`local waves`) dá a cada lane as
+/// mesmas luzes: exato, sem LDS e sem barreira. Também não são dobrados por padrão
+/// (`fold_named`): dobrados passam de 255 VGPRs numa NVIDIA e transbordam, 13 a 124 ms de
+/// placa por quadro numa RTX 5070. Portado de Darner (tyr0nsur/Darner,
+/// `crates/darner-shader/src/emit/mod.rs` `UNFOLDED_BY_DEFAULT`), GPL-3.0.
+fn exact_wide(digest: &[u8; 16]) -> bool {
+    static WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let atlas_wide = *WIDE.get_or_init(|| std::env::var_os("DONNIE_LIGHT_ATLAS_WIDE").is_some_and(|v| v == "1"));
+    EXACT_WIDE.contains(digest) && (atlas_wide || !LIGHT_ATLAS.contains(digest))
+}
+
+/// `ptx_prerender:ptfx_CS_lightAtlas_Trail` e `_Sprite` ([`exact_wide`]).
+const LIGHT_ATLAS: [[u8; 16]; 2] = [
+    [0xcb, 0xa7, 0x9e, 0xd7, 0xe1, 0xb4, 0xe5, 0x27, 0x3f, 0xa4, 0x89, 0x5a, 0x50, 0x2c, 0xef, 0x0a],
+    [0x92, 0x32, 0x87, 0x56, 0x09, 0x1f, 0x4d, 0xd7, 0x62, 0x49, 0x4d, 0xc0, 0x7e, 0x8d, 0x80, 0xac],
+];
+
+/// Os textos que `fold_named` deixa de dobrar sem `DONNIE_WAVE_FOLDED_SKIP` ([`exact_wide`];
+/// `DONNIE_WAVE_FOLDED_SKIP=` vazio: nenhum). De Darner, GPL-3.0.
+const UNFOLDED_BY_DEFAULT: &[&str] = &["lightAtlas"];
+
 const EXACT_WIDE: &[[u8; 16]] = &[
     // `DistantObjects:CS_HorizonVehicleLightCulling` (wave-wide branches)
     [0x8d, 0x4b, 0xef, 0xcc, 0xef, 0x09, 0x89, 0xda, 0x2a, 0x93, 0x13, 0xb1, 0xd8, 0xf5, 0x6d, 0xe7],

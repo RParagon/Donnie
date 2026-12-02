@@ -289,9 +289,13 @@ fn translate(container: &[u8], masked: bool) -> Result<Translated, String> {
         .map(|p| p.used)
         .unwrap_or_default();
     let tables = crate::draw::TablePlan::new(&used, &host.root_indexed_views);
+    // Agora que a ligação vem ligada por padrão, uma tradução cujo PSV não se
+    // lê não é recusada por isso: fica como antes, sem ligação.
     let mesh_requires_link = host.stage == HwStage::Ms
         && donnie_shader::emit::mesh_link_enabled()
-        && donnie_shader::emit::mesh_requires_link(&host.dxil).map_err(|e| e.to_string())?;
+        && donnie_shader::emit::mesh_requires_link(&host.dxil)
+            .inspect_err(|error| tracing::warn!(%error, "mesh: tamanho das saídas não lido; sem ligação"))
+            .unwrap_or(false);
     Ok(Translated {
         mesh_requires_link,
         host,

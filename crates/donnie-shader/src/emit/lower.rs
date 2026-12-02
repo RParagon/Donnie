@@ -118,7 +118,9 @@ enum Stop {
 }
 
 pub(crate) fn lower(parts: &Parts) -> Result<Lowered, ShaderError> {
-    lower_counted(parts, counted_in_threads(parts))
+    // Com o primeiro grupo de um dispatch em partes onde o programa o pede
+    // (`first_group`, `DONNIE_SPLIT_DISPATCH`).
+    super::first_group::lower(parts, counted_in_threads(parts))
 }
 
 /// `DONNIE_NAN_SCRUB=1` (off by default): see `Lower::scrub_nan`. Ported
@@ -2728,7 +2730,17 @@ impl<'a> Lower<'a> {
             // host's value can be.
             Input::FrontFace => (13, 0),
             Input::ThreadIdInGroup(c) => return self.thread_id(c),
-            Input::GroupId(c) => return self.compute_id("groupId.i32", 94, c),
+            Input::GroupId(c) => {
+                let id = self.compute_id("groupId.i32", 94, c);
+                if !super::first_group::takes_base(self.x) {
+                    return id;
+                }
+                // Num dispatch que o host roda em partes de até 65.535 grupos, o
+                // número do primeiro grupo da parte (`first_group`; 0 fora dele).
+                let base = self.host_word(RootType::Other(super::first_group::USER_GROUP_BASE), 0, 0);
+                let Val::I32(id) = id else { unreachable!() };
+                return Val::I32(self.s.m.bin(self.s.entry, Bin::Add, id, base));
+            }
             Input::GroupInfo => return Val::Missing("the thread-group info SGPR"),
             Input::MeshGroup => {
                 let Val::I32(g) = self.compute_id("groupId.i32", 94, 0) else {
@@ -5518,9 +5530,15 @@ impl<'a> Lower<'a> {
         if !fits(mesh) {
             mesh.max_vertices = mesh.max_vertices.min(threads);
             mesh.max_primitives = mesh.max_primitives.min(threads);
-            // shortcut: outputs past the cap even at the lane count are
-            // still emitted with the lower maxima (drivers take them);
-            // refuse them here if one hangs.
+            // Saídas além do limite mesmo na contagem de lanes (71 programas
+            // do título: 128 lanes, 65 a 71 escalares por vértice) ficam na
+            // contagem de lanes: uma menor perderia os vértices das lanes
+            // além dela, que os meshlets do título usam. Um programa assim é
+            // só um molde: o pipeline o recebe ligado ao seu programa de
+            // pixel, sem as saídas que este nunca lê (`mesh_link`, ligado por
+            // padrão), e cabe.
+            // shortcut: com `DONNIE_MESH_LINK=0`, ou num par que nem ligado
+            // cabe, o host recebe o próprio molde (o validador o recusa).
             // Experiment (`DONNIE_MESH_OUTPUT_STRICT=1`): they are refused.
             if !fits(mesh) && std::env::var_os("DONNIE_MESH_OUTPUT_STRICT").is_some() {
                 return Err("a mesh shader whose outputs pass the host's 32 KiB");
