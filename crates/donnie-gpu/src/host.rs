@@ -1973,8 +1973,18 @@ impl Drop for HostList {
     }
 }
 
-/// The most preludes [`PRELUDES`] keeps.
-const PRELUDES_KEPT: usize = 256;
+/// O máximo de preludes que [`PRELUDES`] guarda: `DONNIE_PRELUDES_KEPT`,
+/// senão 256, ou 32 num PC com menos de 24 GiB de RAM (cada par
+/// alocador+lista custa ao driver uns 2,9 MB da memória do PC, e mais depois
+/// que o alocador cresceu). Do Darner (trustno1-coder e contribuidores,
+/// tyr0nsur/Darner, GPL-3.0).
+fn preludes_kept() -> usize {
+    static N: OnceLock<usize> = OnceLock::new();
+    *N.get_or_init(|| {
+        let found = std::env::var("DONNIE_PRELUDES_KEPT").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        crate::residency::scaled_default(found, 32, 256).min(4096) as usize
+    })
+}
 
 fn prelude_pool() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -9992,7 +10002,7 @@ impl HostList {
         scratch.chunks = spare_what_fits(chunks);
     }
 
-    /// Its prelude to [`PRELUDES`] (or gone, past [`PRELUDES_KEPT`]). Only
+    /// Its prelude to [`PRELUDES`] (or gone, past [`preludes_kept`]). Only
     /// after the list's last submission finished.
     pub(crate) fn give_prelude(&self) {
         if !prelude_pool() {
@@ -10002,7 +10012,7 @@ impl HostList {
             return;
         };
         let mut kept = PRELUDES.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.len() < PRELUDES_KEPT {
+        if kept.len() < preludes_kept() {
             kept.push(prelude);
         } else {
             drop(kept);
