@@ -3790,6 +3790,9 @@ struct CardPlan {
     _fallback_uploads: Vec<ID3D12Resource>,
     /// Held through completion of the DIRECT commands consuming the copy.
     upload_slot: Option<upq::Slot>,
+    /// Com a busca na fila de cópia: as cópias que a submissão escreve no cartão, contadas
+    /// até ela ser largada ([`fetchguard`]).
+    _writes: Option<fetchguard::Writes>,
 }
 
 /// One piece of submission-time work, in recorded order.
@@ -6256,6 +6259,16 @@ fn late_line(frames: f64) {
                 t[3] / 1000.0,
             );
         }
+        let g: Vec<f64> = fetchguard::STATS.iter().map(|r| r.swap(0, Ordering::Relaxed) as f64 / frames).collect();
+        if g[0] > 0.0 {
+            tracing::info!(
+                "fetches on the copy queue per frame (DONNIE_FETCH_GUARD): {:.1}, {:.2} of them waited for submissions in the air \
+                 that write their copies; {:.2} waits of the drawing queue for a fetch",
+                g[0],
+                g[1],
+                g[2],
+            );
+        }
         let t: Vec<f64> = torn::STATS.iter().map(|r| r.swap(0, Ordering::Relaxed) as f64 / frames).collect();
         if t[0] > 0.0 {
             tracing::info!(
@@ -6357,6 +6370,7 @@ pub(crate) use send::{goes_as_words, own as own_sends, words_under};
 #[cfg(feature = "diagnostics")]
 pub(crate) mod spans;
 mod torn;
+mod fetchguard;
 #[cfg(feature = "diagnostics")]
 mod traffic;
 pub(crate) mod two_queues;
@@ -6968,12 +6982,12 @@ impl Host {
     /// `relay`).
     /// `picked`: ranges that may be written too, and ranges to look at
     /// (`crate::picked`).
-    fn card_before(&self, declared: &[Declared], picked: &crate::picked::Ranges, flown: bool) -> Option<CardPlan> {
+    fn card_before(&self, declared: &[Declared], picked: &crate::picked::Ranges, flown: bool, fence: u64) -> Option<CardPlan> {
         // With the relay: the order of the queue is held from here until
         // what is taken is on the queue, and the taking is numbered.
         let mut order = relay().then(|| QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner()));
         let take = self.card_take(declared, picked, order.as_deref_mut())?;
-        self.card_record(take, order, flown)
+        self.card_record(take, order, flown, fence)
     }
 
     /// [`Host::card_before`]'s first half: what changed on the copies' CPU
@@ -7041,7 +7055,8 @@ impl Host {
     /// [`Host::card_before`]'s second half: the list that sends what was
     /// taken goes to the queue (`order`, if held, is let go once it is
     /// there), and the compare of the declared ranges is recorded.
-    fn card_record(&self, take: CardTake, order: Option<std::sync::MutexGuard<'_, u64>>, flown: bool) -> Option<CardPlan> {
+    /// `fence`: o valor da cerca principal que a submissão sinaliza depois das suas listas.
+    fn card_record(&self, take: CardTake, order: Option<std::sync::MutexGuard<'_, u64>>, flown: bool, fence: u64) -> Option<CardPlan> {
         use std::sync::Arc;
         let CardTake {
             declared,
@@ -7051,6 +7066,13 @@ impl Host {
             whole,
             own,
         } = take;
+        // Com a busca na fila de cópia: contadas antes que qualquer coisa desta submissão vá
+        // para a fila de desenho, que espera aqui por uma busca que lê uma destas cópias
+        // ([`fetchguard`]).
+        let writes = (relay() && relay_copy() && fetchguard::on()).then(|| {
+            let copies = declared.iter().map(|d| d.0.id()).chain(looked.iter().map(|l| l.0.id())).chain(dirty.iter().map(|d| d.0.id()));
+            fetchguard::writing(&self.queue, fence, copies.collect())
+        });
         let shared = CARD_SHARED.get()?;
         let mut used: Vec<(bool, Prelude)> = Vec::new();
         let mut looks = None;
@@ -7235,6 +7257,7 @@ impl Host {
             sends: own.map(send::Own::memory),
             _fallback_uploads: fallback_uploads,
             upload_slot,
+            _writes: writes,
         };
         // Each byte once, as the copy-back joins the declared ranges. Prepare
         // the merged spans outside `CARD_WORK` so the lock is held only to
@@ -7836,6 +7859,16 @@ impl Host {
                 let lists = [Some(list.cast::<ID3D12CommandList>()?)];
                 let _fetching = crate::timeline::span("landing: fetching pieces");
                 if let Some(queue) = &copy_queue {
+                    // Nomeada antes de ir à fila; espera no cartão as submissões no ar que
+                    // escrevem as suas cópias ([`fetchguard`]).
+                    let guarded = fetchguard::on();
+                    if guarded
+                        && let Some(latest) = fetchguard::fetching(pieces.iter().map(|p| p.0.id()), &fence, sent)
+                        && latest > self.fence.GetCompletedValue()
+                    {
+                        fetchguard::STATS[1].fetch_add(1, Ordering::Relaxed);
+                        queue.Wait(&self.fence, latest)?;
+                    }
                     before_send(queue);
                     queue.ExecuteCommandLists(&lists);
                     queue.Signal(&fence, sent)?;
@@ -7844,6 +7877,9 @@ impl Host {
                     #[cfg(feature = "diagnostics")]
                     let _card = crate::timeline::card_wait(None);
                     wait_for_fetch();
+                    if guarded {
+                        fetchguard::fetched(sent);
+                    }
                     return Ok(behind);
                 }
                 // In the order of the queue: the sends of title bytes so
@@ -8483,7 +8519,7 @@ impl Host {
             sender_wait(|line| !line.settling && !line.line.iter().any(|l| matches!(l, Late::Run(f) if f.fence < h.fence)));
             SEND_STATS[2].fetch_add(waiting.elapsed().as_micros() as u64, Ordering::Relaxed);
         }
-        let card = h.take.take().and_then(|take| self.card_record(take, None, h.flown));
+        let card = h.take.take().and_then(|take| self.card_record(take, None, h.flown, h.fence));
         if let Some(check) = card.as_ref().and_then(|c| c.check.clone()) {
             h.lists.push(Some(check));
         }
@@ -9097,7 +9133,13 @@ impl Host {
         let (card, take) = if publish {
             (None, self.card_take(&declared, &picked, Some(&mut *QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner()))))
         } else {
-            (self.card_before(&declared, &picked, flown), None)
+            // O valor que a cerca principal terá quando as listas desta submissão rodarem:
+            // um sinal depois de todas, ou (esperada, diagnóstico com `timing`) um por grupo.
+            #[cfg(feature = "diagnostics")]
+            let signals = if !late && self::timing() { firsts.len().max(1) as u64 } else { 1 };
+            #[cfg(not(feature = "diagnostics"))]
+            let signals = 1;
+            (self.card_before(&declared, &picked, flown, *submitted + signals), None)
         };
         // (Before anything writes the copies again.)
         snapped(&mut snapping);
