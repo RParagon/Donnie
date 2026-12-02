@@ -772,10 +772,61 @@ fn fps_line() -> Option<String> {
     if fps <= 0.0 {
         return None;
     }
+    // "fps|mostrados": o que o selo do Donnie desenha (paint_fps_badge); sem geração de quadros, o segundo fica vazio.
     Some(match crate::streamline::shown_per_frame() {
-        1 => format!("FPS {fps:.0}"),
-        per => format!("FPS {fps:.0}   FG {:.0}", fps * f64::from(per)),
+        1 => format!("{fps:.0}|"),
+        per => format!("{fps:.0}|{:.0}", fps * f64::from(per)),
     })
+}
+
+/// As cores da marca do Donnie (docs/marca): rosa, laranja, verde-água, branco e azul-noite.
+const BRAND_PINK: Rgba = Rgba(255, 47, 147, 255);
+const BRAND_ORANGE: Rgba = Rgba(255, 138, 42, 255);
+const BRAND_TEAL: Rgba = Rgba(36, 214, 197, 255);
+const BRAND_WHITE: Rgba = Rgba(247, 243, 232, 255);
+const BRAND_NIGHT: Rgba = Rgba(14, 11, 42, 205);
+
+/// O selo de FPS do Donnie, no canto de cima à esquerda: uma faixa rosa e laranja, "DONNIE" pequeno, o número grande
+/// (verde-água a partir de 55, branco a partir de 28, laranja a partir de 18, rosa abaixo) e, com a geração de quadros,
+/// os quadros mostrados em verde-água. Antes era a caixa roxa com "FPS 45" do sixmoon.
+fn paint_fps_badge(canvas: &mut Canvas, line: &str, height: u32) {
+    let s = |v: f32| (v * height as f32 / 1080.0).round() as i32;
+    let (fps, shown) = line.split_once('|').unwrap_or((line, ""));
+    let value: f64 = fps.parse().unwrap_or(0.0);
+    let number_colour = if value >= 55.0 {
+        BRAND_TEAL
+    } else if value >= 28.0 {
+        BRAND_WHITE
+    } else if value >= 18.0 {
+        BRAND_ORANGE
+    } else {
+        BRAND_PINK
+    };
+    let brand = Style { face: Face::Heading, size: s(13.0) as u32, colour: BRAND_PINK, align: Align::Left, upper: true };
+    let big = Style { face: Face::Heading, size: s(30.0) as u32, colour: number_colour, align: Align::Left, upper: true };
+    let unit = Style { face: Face::Heading, size: s(14.0) as u32, colour: Rgba(247, 243, 232, 190), align: Align::Left, upper: true };
+    let fg = Style { face: Face::Heading, size: s(14.0) as u32, colour: BRAND_TEAL, align: Align::Left, upper: true };
+    let fg_text = (!shown.is_empty()).then(|| format!("FG {shown}"));
+    let (bw, _) = Canvas::measure("DONNIE", brand);
+    let (nw, _) = Canvas::measure(fps, big);
+    let (uw, _) = Canvas::measure("FPS", unit);
+    let gw = fg_text.as_ref().map_or(0, |t| Canvas::measure(t, fg).0);
+    let pad = s(12.0);
+    let left = bw.max(uw);
+    let w = s(6.0) + pad + left + s(10.0) + nw + if gw > 0 { s(14.0) + gw } else { 0 } + pad;
+    let (x, y, h) = (s(12.0), s(12.0), s(46.0));
+    canvas.rect(x, y, w, h, BRAND_NIGHT);
+    // a faixa da marca: rosa em cima, laranja embaixo
+    canvas.rect(x, y, s(6.0), h / 2, BRAND_PINK);
+    canvas.rect(x, y + h / 2, s(6.0), h - h / 2, BRAND_ORANGE);
+    let tx = x + s(6.0) + pad;
+    canvas.text("DONNIE", tx, y + s(7.0), brand);
+    canvas.text("FPS", tx, y + s(24.0), unit);
+    let nx = tx + left + s(10.0);
+    canvas.text(fps, nx, y + s(6.0), big);
+    if let Some(t) = &fg_text {
+        canvas.text(t, nx + nw + s(14.0), y + s(17.0), fg);
+    }
 }
 
 /// The index of `value` among the item's values (an unknown value: shown as
@@ -2292,12 +2343,8 @@ impl Menu {
                 self.paint(&mut canvas);
             } else {
                 canvas.clear();
-                let s = |v: f32| (v * height as f32 / 1080.0).round() as i32;
                 if let Some(l) = &line {
-                    let style = Style { face: Face::Heading, size: s(24.0) as u32, colour: WHITE, align: Align::Left, upper: true };
-                    let (tw, _) = Canvas::measure(l, style);
-                    canvas.rect(s(10.0), s(10.0), tw + s(20.0), s(36.0), Rgba(20, 12, 30, 170));
-                    canvas.text(l, s(20.0), s(15.0), style);
+                    paint_fps_badge(&mut canvas, l, height);
                 }
                 if let Some((px, py)) = cursor {
                     canvas.cursor(px, py, (height as i32 / 720).max(1));
