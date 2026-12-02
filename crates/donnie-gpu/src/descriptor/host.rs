@@ -2827,6 +2827,25 @@ fn raw_twins() -> bool {
     *ON.get_or_init(|| std::env::var_os("DONNIE_RAW_VIEWS").is_none_or(|v| v != "0"))
 }
 
+/// Se os heaps de views têm o dobro do tamanho (e o host aceitou).
+static BIG_HEAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Heaps de views com o dobro de slots onde o host aceita: uns três milhões de slots
+/// dinâmicos em vez de um. O mundo aberto pede mais de um milhão por quadro nos lugares mais
+/// cheios, e um draw que não ganha a sua tabela não é desenhado. Ligado nas placas AMD (que
+/// aceitam heaps grandes; a NVIDIA limita o heap de qualquer jeito);
+/// `DONNIE_VIEW_HEAP_BITS=22` liga em qualquer placa que aceite, `=21` desliga. Os shaders são
+/// traduzidos para o tamanho do heap: mudar traduz de novo. Custa a memória do heap no cartão
+/// (o dobro). De eikkapine/jaxe a60ac13 (`JAXE_VIEW_HEAP_BITS=22`, ligado no launcher dele,
+/// `jaxe-gpu/src/descriptor/host.rs`), GPL-3.0.
+fn big_heap(device: &ID3D12Device) -> bool {
+    match std::env::var("DONNIE_VIEW_HEAP_BITS").ok().as_deref().map(str::trim) {
+        Some("22") => true,
+        Some("21") => false,
+        _ => crate::indirect::amd(device),
+    }
+}
+
 /// Maximum shader-visible CBV/SRV/UAV descriptor heap size reported by `device`
 /// (`OPTIONS19.MaxViewDescriptorHeapSize`, or `PORTABLE_VIEWS` below binding
 /// tier 3); `None` when the runtime predates `OPTIONS19` on a tier 3 device.
@@ -2896,21 +2915,26 @@ pub(crate) fn probe_view_limit() {
             };
             made.is_ok()
         };
-        let twins = raw_twins() && fits(2 * RAW_TWINS);
+        // Heaps com o dobro de views onde o host aceita ([`big_heap`]).
+        let big = big_heap(&host.device) && fits(if raw_twins() { 4 * RAW_TWINS } else { 2 * UNCAPPED_VIEWS });
+        BIG_HEAP.store(big, std::sync::atomic::Ordering::Relaxed);
+        let scale = if big { 2 } else { 1 };
+        let twins = raw_twins() && fits(2 * scale * RAW_TWINS);
         if twins {
-            donnie_shader::emit::set_raw_views(RAW_TWINS);
+            donnie_shader::emit::set_raw_views(scale * RAW_TWINS);
         }
         // (The twins lie past the null slot.)
         let views = if twins {
-            RAW_TWINS
-        } else if fits(UNCAPPED_VIEWS) {
-            UNCAPPED_VIEWS
+            scale * RAW_TWINS
+        } else if fits(scale * UNCAPPED_VIEWS) {
+            scale * UNCAPPED_VIEWS
         } else {
             PORTABLE_VIEWS
         };
         tracing::info!(
             views,
             raw_twins = twins,
+            big,
             "host view heaps hold {views} views; view indices are clamped to the null slot at the end from the first shader on"
         );
         donnie_shader::emit::set_view_heap_limit(views - 1);
@@ -2992,6 +3016,9 @@ fn dynamic_slots_for(count: u32, null: u32, requested: Option<u32>) -> (u32, boo
 /// [`PORTABLE_DYNAMIC_CAP`] on [`PORTABLE_VIEWS`]-capped hosts when requested
 /// via `DONNIE_DYNAMIC_SLOTS` or when `count` leaves headroom.
 fn dynamic_slots(count: u32, null: u32, requested: Option<u32>) -> u32 {
+    // Com o heap dobrado ([`big_heap`]) e sem `DONNIE_DYNAMIC_SLOTS`: todo o espaço entre os
+    // slots do título e o slot nulo, uns três milhões, em vez de no máximo 2^20.
+    let requested = requested.or(BIG_HEAP.load(std::sync::atomic::Ordering::Relaxed).then_some(u32::MAX));
     let (extra, clamped) = dynamic_slots_for(count, null, requested);
     if clamped {
         static WARNED: std::sync::Once = std::sync::Once::new();
