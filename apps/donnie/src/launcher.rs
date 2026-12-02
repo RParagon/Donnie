@@ -22,13 +22,15 @@ use anyhow::{Context, Result};
 /// `scripts\launcher.ps1`.
 const SCRIPT: &str = include_str!("../../../scripts/launcher.ps1");
 /// `scripts\update.ps1`: the updater `donnie update` starts.
+#[allow(dead_code)] // Donnie: quem atualiza é o Launcher do Rafa (o `update` só avisa)
 const UPDATER: &str = include_str!("../../../scripts/update.ps1");
 /// What is new in each version, for the launcher's What's new page: the release's own
 /// readmes (Portuguese; English, which the Spanish launcher shows too).
 const NOTES_PT: &str = include_str!("../../../docs/release/LEIA-ME.txt");
 const NOTES_EN: &str = include_str!("../../../docs/release/README.txt");
 /// The project's GitHub repository, for the updater.
-const REPO_NAME: &str = "RParagon/Donnie"; // quem atualiza o Donnie é o Launcher do Rafa
+#[allow(dead_code)] // Donnie: quem atualiza é o Launcher do Rafa
+const REPO_NAME: &str = "RParagon/Donnie";
 /// The launcher's pictures: donnie's own art (`assets\launcher`).
 const PICTURES: [(&str, &[u8]); 3] = [
     ("icon.png", include_bytes!("../../../assets/launcher/icon.png")),
@@ -270,6 +272,7 @@ pub(crate) fn open() -> Result<()> {
 /// waits for every donnie.exe of this folder to end, downloads the newest release's zip from
 /// the project's GitHub page, checks it against what GitHub lists, unpacks it over this folder
 /// and starts the launcher again.
+#[allow(dead_code)] // Donnie: quem atualiza é o Launcher do Rafa (o `update` só avisa)
 pub(crate) fn update(lang: &str) -> Result<()> {
     hide_own_console(true);
     let program = std::env::current_exe().context("this program's own path")?;
