@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/marca/donnie-header.jpg" alt="Donnie" width="100%"></p>
+
 # Donnie
 
 **O port do Launcher do Rafa.** O Donnie roda a versão de Xbox Series do jogo no PC, a partir do **seu próprio dump** (nenhum arquivo do jogo vem com ele), e abre pelo [Launcher do Rafa](https://github.com/RParagon/Launcher-do-rafa), que baixa, configura, pré-compila e acompanha cada partida.
@@ -27,6 +29,10 @@ A versão para o launcher sai pelo workflow **Donnie: versão** (Actions): compi
 ## Créditos
 
 O Donnie é trabalho derivado, sob a mesma licença, dos ports da família VIctory. Veja [CREDITOS.md](CREDITOS.md).
+
+## Marca
+
+Logo, ícone e artes em [docs/marca](docs/marca). Paleta: rosa `#FF2F93`, violeta `#7A3FFF`, verde-água `#24D6C5`, laranja `#FF8A2A`, branco `#F7F3E8`, azul-noite `#0E0B2A`.
 
 ## Licença
 

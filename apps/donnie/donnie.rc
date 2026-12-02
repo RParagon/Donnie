@@ -1,5 +1,5 @@
-// The program's icon (assets\donnie.ico: the moon of donnie's own art) and its version
-// information, which Windows shows in the file's properties and the list of installed apps.
+// O ícone do programa (assets\donnie.ico: o ícone do Donnie, da marca dele em docs/marca) e a versão,
+// que o Windows mostra nas propriedades do arquivo.
 1 ICON "../../assets/donnie.ico"
 
 1 VERSIONINFO
@@ -12,13 +12,13 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "CompanyName", "srmoon"
-      VALUE "FileDescription", "donnie"
+      VALUE "CompanyName", "Launcher do Rafa"
+      VALUE "FileDescription", "Donnie"
       VALUE "FileVersion", DONNIE_VERSION
       VALUE "InternalName", "donnie"
-      VALUE "LegalCopyright", "GPL-3.0"
+      VALUE "LegalCopyright", "GPL-3.0 (base: sixmoon, srmoon)"
       VALUE "OriginalFilename", "donnie.exe"
-      VALUE "ProductName", "donnie"
+      VALUE "ProductName", "Donnie"
       VALUE "ProductVersion", DONNIE_VERSION
     END
   END
