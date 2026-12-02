@@ -6,7 +6,7 @@ O primeiro Donnie: a base do sixmoon 1.1.7 com o melhor dos outros ports e as co
 **Quedas e travamentos nas NVIDIA ("device removed")**
 - Dispatches de mais de 65.535 grupos rodam em partes nas placas de 32 lanes, dentro do limite do D3D12, sem perder pedaços da imagem (`DONNIE_SPLIT_DISPATCH`; do Whiplash).
 - Shaders de mesh acima de 32 KiB são ligados ao shader de pixel por padrão (`DONNIE_MESH_LINK`; do Darner).
-- Barreiras de grupo só onde todas as threads chegam; o atlas de luz das partículas sai da forma que perdia a placa (`DONNIE_WIDE_UNIFORM`, `DONNIE_LIGHT_ATLAS_WIDE`; do Darner).
+- O atlas de luz das partículas sai da forma que perdia a placa (`DONNIE_LIGHT_ATLAS_WIDE`; do Darner). Para testar: barreiras de grupo só onde todas as threads chegam (`DONNIE_WIDE_UNIFORM=1`, desligado nesta beta; do Whiplash).
 - A espera de 32 bits respeita a máscara do jogo (`DONNIE_WAIT_MASK`; do Whiplash e do ReVIctory).
 
 **Estabilidade em qualquer placa**
