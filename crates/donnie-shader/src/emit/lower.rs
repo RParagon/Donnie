@@ -4310,8 +4310,10 @@ impl<'a> Lower<'a> {
         let max = self.s.m.f32(HDR_MAX.to_bits());
         let lo = self.binary(35, f, min); // FMax
         let hi = self.binary(36, lo, max); // FMin
+        // Um NaN sai como veio (Leila 0013, tshadofr/Leila): preso no máximo, um NaN numa passada que o
+        // jogo usa para a exposição escurecia a imagem toda (cenas pretas, 2026-11-29).
         let nan = self.is_nan_f32(f);
-        self.s.m.select(c, nan, max, hi)
+        self.s.m.select(c, nan, f, hi)
     }
 
     /// Whether an f32 value is NaN, tested in integer arithmetic so host

@@ -414,7 +414,20 @@ impl<'a> Lower<'a> {
                     _ => (field(self, 1), field(self, 2)),
                 };
                 let levels = if uav { one } else { field(self, 3) };
-                let less = |l: &mut Self, x: V| l.s.m.bin(c, Bin::Sub, x, one);
+                // Um slot que não mostra nada (uma view nula: textura que ainda não chegou, view recusada)
+                // informa 0 texels e 0 níveis, e 0 - 1 enchia todos os bits: 65.536 texels de cada lado e
+                // dezesseis níveis, e laços do shader rodavam demais. O descritor vazio do console lê como
+                // um texel e um nível, então cada conta vale pelo menos 1 (Leila 0011, tshadofr/Leila;
+                // `DONNIE_NULL_VIEW_SIZE=0`: como vem, como antes).
+                let floor = null_view_size();
+                let less = |l: &mut Self, x: V| {
+                    let x = if floor && x != one {
+                        l.s.op(c, "binary.i32", Attr::ReadNone, i32t, 39, &[x, one]) // UMax
+                    } else {
+                        x
+                    };
+                    l.s.m.bin(c, Bin::Sub, x, one)
+                };
                 let (w, height, depth, levels) = (
                     less(self, w),
                     less(self, height),
@@ -554,4 +567,12 @@ impl<'a> Lower<'a> {
             _ => None,
         }
     }
+}
+
+/// Se os tamanhos que um programa lê de um descritor contam uma view nula como um texel e um nível,
+/// como o descritor vazio do console (ligado; `DONNIE_NULL_VIEW_SIZE=0`: os zeros menos um, como antes).
+/// Faz parte da chave do cache de shaders.
+fn null_view_size() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DONNIE_NULL_VIEW_SIZE").is_none_or(|v| v != "0"))
 }
