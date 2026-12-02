@@ -36,6 +36,9 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     ("assets/launcher/icon.png", "donnie's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
     ("assets/launcher/logo.png", "donnie's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
     ("assets/launcher/backdrop.jpg", "donnie's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
+    ("docs/marca/donnie-header.jpg", "a marca do Donnie (logo, ícone e cabeçalho do README), arte feita para o projeto, nada de jogo nenhum (decisão do dono, 2026-12-02)"),
+    ("docs/marca/donnie-icon.png", "a marca do Donnie (logo, ícone e cabeçalho do README), arte feita para o projeto, nada de jogo nenhum (decisão do dono, 2026-12-02)"),
+    ("docs/marca/donnie-logo.png", "a marca do Donnie (logo, ícone e cabeçalho do README), arte feita para o projeto, nada de jogo nenhum (decisão do dono, 2026-12-02)"),
     ("apps/donnie/donnie.rc", "the resource script that puts that icon and the version into donnie.exe (text; Windows SDK rc.exe)"),
     ("crates/donnie-loader/src/heap_sites/frame_users.rs", "per-build offsets, lengths and BLAKE3-64 tags of the frame allocator's store sites (allowed: offsets of what we hook and build identities, no bytes of the title); its table is one long run of 0x literals"),
     (
