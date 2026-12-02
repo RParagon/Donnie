@@ -1,6 +1,7 @@
 //! Places in the title's code that write what is nearly always there already, changed at load to
-//! look first (`DONNIE_WRITE_SITES=<file>`; off without it): flags that are set, registers and
-//! constants moved to memory, 16 and 32 bytes of the vector registers.
+//! look first (`DONNIE_WRITE_SITES=<file>`, or `auto` for the known build's places; off without
+//! it): flags that are set, registers and constants moved to memory, 16 and 32 bytes of the vector
+//! registers.
 //!
 //! The title's threads raise flags in their objects at every use ("drawn this frame"): `or byte
 //! [object+n], bit`. The objects lie in memory that copies for the card are kept of, and each such
@@ -280,17 +281,38 @@ pub unsafe fn apply(name: &str, base: usize, size: usize, list: &str) -> usize {
     done
 }
 
-/// [`apply`] with the file `DONNIE_WRITE_SITES` names.
+/// A lista que [`apply`] recebe para a imagem `name`: uma linha por place de `known` (offsets
+/// na imagem, as duas escritas de flag "desenhado neste quadro" do build conhecido).
+fn known_list(name: &str, known: &[u32]) -> String {
+    known.iter().map(|offset| format!("{name} {offset:x}\n")).collect()
+}
+
+/// [`apply`] with the file `DONNIE_WRITE_SITES` names, or with `auto` the places `known` (the
+/// known build's, from `donnie-game`; none for another build). Unset: nothing, as before.
+///
+/// Medido pelo autor da mudança no Darner (RTX 5080 / i9-13900K, as duas places do build
+/// conhecido): faltas de escrita acima de 4 GiB 53-63 mil -> 16-23 mil a cada 10 s, a thread que
+/// envia 33,8 -> 31,6 ms por quadro. `auto` vem do Darner (trustno1-coder e contribuidores,
+/// tyr0nsur/Darner, GPL-3.0).
 ///
 /// # Safety
 /// As [`apply`].
-pub unsafe fn apply_asked(name: &str, base: usize, size: usize) {
+pub unsafe fn apply_asked(name: &str, base: usize, size: usize, known: &[u32]) {
     let Some(file) = std::env::var_os("DONNIE_WRITE_SITES") else {
         return;
     };
-    let Ok(list) = std::fs::read_to_string(Path::new(&file)) else {
-        return;
+    let list = if file == "auto" {
+        known_list(name, known)
+    } else {
+        let Ok(list) = std::fs::read_to_string(Path::new(&file)) else {
+            return;
+        };
+        list
     };
+    if list.is_empty() {
+        tracing::info!(image = name, "DONNIE_WRITE_SITES=auto: no places known for this build");
+        return;
+    }
     // SAFETY: by the caller.
     let places = unsafe { apply(name, base, size, &list) };
     tracing::info!(image = name, places, "writes of the title's that look first (DONNIE_WRITE_SITES)");
@@ -299,6 +321,20 @@ pub unsafe fn apply_asked(name: &str, base: usize, size: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_places_become_lines_of_the_list() {
+        let list = known_list("donnie-image-0123.exe", &[0x4e9_d2ae, 0x10]);
+        assert_eq!(list, "donnie-image-0123.exe 4e9d2ae\ndonnie-image-0123.exe 10\n");
+        // Lida de volta como `apply` lê as linhas.
+        let offsets: Vec<usize> = list
+            .lines()
+            .filter_map(|l| l.split_whitespace().nth(1))
+            .map(|o| usize::from_str_radix(o, 16).unwrap())
+            .collect();
+        assert_eq!(offsets, [0x4e9_d2ae, 0x10]);
+        assert!(known_list("x", &[]).is_empty());
+    }
 
     #[test]
     fn what_can_be_looked_at_first() {

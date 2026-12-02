@@ -397,6 +397,10 @@ pub(crate) fn mapped(device: &ID3D12Device) -> windows::core::Result<()> {
             WaitForSingleObject(a.event, INFINITE);
         }
     }
+    // (A thread que faz a memória das listas adiantada conta as suas.)
+    if reserve::own_wait(true, started) {
+        return Ok(());
+    }
     let us = started.elapsed().as_micros() as u64;
     MAPPED[0].fetch_add(1, Ordering::Relaxed);
     MAPPED[1].fetch_add(us, Ordering::Relaxed);
@@ -488,6 +492,10 @@ pub(crate) fn resident(device: &ID3D12Device, object: &impl Interface) -> window
     let object: ID3D12Pageable = object.cast()?;
     // SAFETY: a live heap or resource of the device's.
     let made = unsafe { device.MakeResident(&[Some(object)]) };
+    // (A thread que faz a memória das listas adiantada conta as suas.)
+    if reserve::own_wait(false, started) {
+        return made;
+    }
     let us = started.elapsed().as_micros() as u64;
     RESIDENT[0].fetch_add(1, Ordering::Relaxed);
     RESIDENT[1].fetch_add(us, Ordering::Relaxed);
@@ -791,7 +799,47 @@ fn sweep() {
     crate::pipeline::trim_library();
     crate::shadow::let_go_idle();
     crate::texture::let_go_idle();
-    crate::resource::let_go_idle();
+    textures_let_go();
+}
+
+/// A busca de cópias de texturas para soltar ([`crate::resource::let_go_idle`])
+/// numa thread própria: na thread que envia ela custava em média 18 ms por
+/// busca e até 1,5 s (um PC de 16 GB, 25.000 cópias), tudo tempo de quadro.
+/// Ela decide por tempo ocioso e por quem segura uma cópia, não por qual
+/// thread pergunta, e um flush pedido já está feito na busca seguinte. Uma
+/// busca ainda em curso quando vence a próxima não é dobrada. A remoção
+/// pelos slots (`DONNIE_SLOT_EVICT`), que anula descritores, continua na
+/// thread que envia, antes do envio, com o que a última busca deixou
+/// ([`crate::resource::slot_pass_due`]). `DONNIE_SWEEP_THREAD=0`: como antes.
+/// Do Darner (trustno1-coder e contribuidores, tyr0nsur/Darner,
+/// `DARNER_SWEEP_THREAD`, GPL-3.0).
+fn textures_let_go() {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("DONNIE_SWEEP_THREAD").is_none_or(|v| v != "0")) {
+        crate::resource::let_go_idle();
+        return;
+    }
+    crate::resource::slot_pass_due();
+    static WAKE: OnceLock<Option<std::sync::mpsc::SyncSender<()>>> = OnceLock::new();
+    let wake = WAKE.get_or_init(|| {
+        let (send, take) = std::sync::mpsc::sync_channel::<()>(1);
+        std::thread::Builder::new()
+            .name("donnie-texture-sweep".into())
+            .spawn(move || {
+                while take.recv().is_ok() {
+                    crate::resource::let_go_idle_aside();
+                }
+            })
+            .ok()
+            .map(|_| send)
+    });
+    match wake {
+        // Cheio: uma busca já está pedida.
+        Some(send) => {
+            let _ = send.try_send(());
+        }
+        None => crate::resource::let_go_idle(),
+    }
 }
 
 /// Once a second at info: the process's committed memory and the card's
@@ -1182,6 +1230,16 @@ fn private_bytes() -> u64 {
 /// crash and end the run. The console has no such state, and carrying on
 /// draws nothing at seconds per frame.
 static ON_FAILURE: OnceLock<fn(&str) -> !> = OnceLock::new();
+
+/// `DONNIE_TEST_CLOSE_FAIL=n` (testes da recuperação de
+/// [`HostList::close_empty_after_failure`]): cada n-ésima lista que fechou é
+/// tratada como uma que não fechou. Do Darner (tyr0nsur/Darner, GPL-3.0).
+fn test_close_fail() -> bool {
+    static EVERY: OnceLock<u32> = OnceLock::new();
+    static CLOSES: AtomicU32 = AtomicU32::new(0);
+    let every = *EVERY.get_or_init(|| std::env::var("DONNIE_TEST_CLOSE_FAIL").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+    every != 0 && (CLOSES.fetch_add(1, Ordering::Relaxed) + 1).is_multiple_of(every)
+}
 
 /// Sets what a host GPU failure does (the runtime's crash report).
 pub fn on_failure(report: fn(&str) -> !) {
@@ -2090,8 +2148,18 @@ impl Drop for HostList {
     }
 }
 
-/// The most preludes [`PRELUDES`] keeps.
-const PRELUDES_KEPT: usize = 256;
+/// O máximo de preludes que [`PRELUDES`] guarda: `DONNIE_PRELUDES_KEPT`,
+/// senão 256, ou 32 num PC com menos de 24 GiB de RAM (cada par
+/// alocador+lista custa ao driver uns 2,9 MB da memória do PC, e mais depois
+/// que o alocador cresceu). Do Darner (trustno1-coder e contribuidores,
+/// tyr0nsur/Darner, GPL-3.0).
+fn preludes_kept() -> usize {
+    static N: OnceLock<usize> = OnceLock::new();
+    *N.get_or_init(|| {
+        let found = std::env::var("DONNIE_PRELUDES_KEPT").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        crate::residency::scaled_default(found, 32, 256).min(4096) as usize
+    })
+}
 
 fn prelude_pool() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -3162,6 +3230,27 @@ fn take_chunk_kind(host: &Host, size: u64, wb: bool, shared: bool) -> Option<(Ch
             return Some((chunk, size));
         }
     }
+    // Nenhum guardado: um feito adiantado, já residente ([`reserve`]), senão
+    // um feito agora, esperado nesta thread.
+    let lane = reserve::chunk_lane(host, size, wb, shared);
+    if let Some(chunk) = lane.and_then(reserve::take_chunk) {
+        ALIVE[1].fetch_add(1, Ordering::Relaxed);
+        ALIVE[2].fetch_add(size, Ordering::Relaxed);
+        return Some((chunk, size));
+    }
+    let started = Instant::now();
+    let chunk = new_chunk(host, size, wb, shared)?;
+    if lane.is_some() {
+        reserve::made_by_list(started);
+    }
+    ALIVE[1].fetch_add(1, Ordering::Relaxed);
+    ALIVE[2].fetch_add(size, Ordering::Relaxed);
+    Some((chunk, size))
+}
+
+/// Um pedaço de rascunho novo de `size` bytes: em memória compartilhada com
+/// `shared`, senão memória de upload, write-back se `wb` pede e o host dá.
+fn new_chunk(host: &Host, size: u64, wb: bool, shared: bool) -> Option<Chunk> {
     let (buffer, data, actual_wb) = if shared {
         let (b, d) = host.shared_buffer(size)?;
         (b, d, false)
@@ -3171,15 +3260,12 @@ fn take_chunk_kind(host: &Host, size: u64, wb: bool, shared: bool) -> Option<(Ch
     name(&buffer, || if shared { "list shared scratch" } else { "list scratch" }.into());
     // SAFETY: a live buffer.
     let gpu = unsafe { buffer.GetGPUVirtualAddress() };
-    ALIVE[1].fetch_add(1, Ordering::Relaxed);
-    ALIVE[2].fetch_add(size, Ordering::Relaxed);
-    let chunk = Chunk {
+    Some(Chunk {
         buffer,
         data: data as usize,
         gpu,
         wb: actual_wb,
-    };
-    Some((chunk, size))
+    })
 }
 
 /// A kept chunk matching `fits` for a list that asks for `size` bytes, and
@@ -3387,6 +3473,8 @@ pub(crate) fn drop_spare_chunks() {
 /// Returns the bytes freed; zero if the pools were already empty.
 pub fn trim_spare_chunks() -> u64 {
     uav_pool::trim_uav_spare_pressure();
+    // Os pedaços feitos adiantados vão também: quem chama quer a memória de volta.
+    let ahead = reserve::let_go_chunks();
     let mut left = spare_trim_to(keeps_under_pressure(), crate::residency::critical_commit());
     let mut freed: Vec<(Chunk, u64)> = Vec::new();
     for pool in [&SPARE, &SPARE_SHARED] {
@@ -3407,7 +3495,7 @@ pub fn trim_spare_chunks() -> u64 {
         }
     }
     if freed.is_empty() {
-        return 0;
+        return ahead;
     }
     let count = freed.len() as u64;
     let bytes: u64 = freed.iter().map(|(_, s)| *s).sum();
@@ -3416,7 +3504,7 @@ pub fn trim_spare_chunks() -> u64 {
     ALIVE[3].fetch_sub(count, Ordering::Relaxed);
     ALIVE[4].fetch_sub(bytes, Ordering::Relaxed);
     drop(freed);
-    bytes
+    bytes + ahead
 }
 
 /// Every spare no list holds, at once: the scratch chunks and the pooled copy sources
@@ -3437,6 +3525,8 @@ fn free_all_spares() -> u64 {
     ALIVE[2].fetch_sub(bytes, Ordering::Relaxed);
     ALIVE[3].fetch_sub(count, Ordering::Relaxed);
     ALIVE[4].fetch_sub(bytes, Ordering::Relaxed);
+    // (E os pedaços feitos adiantados, no mesmo orçamento.)
+    bytes += reserve::let_go_chunks();
     let mut uploads = Vec::new();
     for spare in &UPLOAD_SPARE {
         let mut spare = spare.lock().unwrap_or_else(|e| e.into_inner());
@@ -6617,8 +6707,10 @@ mod panel;
 pub(crate) mod playtest;
 pub(crate) mod saves;
 pub(crate) mod place;
+mod pace;
 mod pacing;
 mod recycle;
+mod reserve;
 
 /// A buffer of at least `size` bytes for one recording of a list: taken
 /// again from [`recycle`] (`DONNIE_BUFFER_POOL=1`) or made by `make`. Its
@@ -10204,11 +10296,59 @@ impl HostList {
             }
         }
         // SAFETY: our list.
-        if let Err(e) = unsafe { self.list.Close() } {
+        let closed = unsafe { self.list.Close() };
+        let closed = match closed {
+            Ok(()) if test_close_fail() => Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_INVALIDARG)),
+            other => other,
+        };
+        if let Err(e) = closed
+            && !self.close_empty_after_failure(&e)
+        {
+            if e.code() == windows::Win32::Foundation::E_OUTOFMEMORY {
+                fail(format_args!(
+                    "a host command list did not close ({e}): the PC ran out of memory (close other programs, or make the page file larger)"
+                ));
+            }
             fail(format_args!(
                 "a host command list did not close ({e}): a command recorded into it was invalid"
             ));
         }
+    }
+
+    /// Uma lista que o D3D12 recusou fechar (um comando inválido nela:
+    /// 0x80070057) encerrava a sessão. Ela nunca foi enviada, então é
+    /// reiniciada com o próprio alocador e fechada vazia: o trabalho dela fica
+    /// fora deste envio e o jogo continua (no pior caso, um quadro com algo
+    /// faltando em vez de um crash). `DONNIE_CLOSE_RECOVER=0` encerra como
+    /// antes; também encerra depois de 1000 listas assim na sessão, ou se nem
+    /// vazia ela fechar. Vem do Darner (trustno1-coder e contribuidores,
+    /// tyr0nsur/Darner, GPL-3.0; issues 4032 4035 4047 4081 3822 3987 deles).
+    fn close_empty_after_failure(&self, e: &windows::core::Error) -> bool {
+        static RECOVERED: AtomicU32 = AtomicU32::new(0);
+        if std::env::var_os("DONNIE_CLOSE_RECOVER").is_some_and(|v| v == "0") {
+            return false;
+        }
+        let n = RECOVERED.fetch_add(1, Ordering::Relaxed) + 1;
+        if n > 1000 {
+            return false;
+        }
+        let allocator = self.allocator.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the list was never submitted since it was last reset, and
+        // its allocator is the one it was recorded with.
+        let empty = unsafe { self.list.Reset(&allocator.0, None).and_then(|()| self.list.Close()) };
+        drop(allocator);
+        if let Err(again) = empty {
+            tracing::error!(error = %again, "a host command list that did not close could not be closed empty either");
+            return false;
+        }
+        if n <= 20 || n.is_power_of_two() {
+            tracing::error!(
+                error = %e,
+                lists_so_far = n,
+                "a host command list did not close: a command recorded into it was invalid; its work is left out of this submission and the game goes on (DONNIE_CLOSE_RECOVER=0 ends the run instead)"
+            );
+        }
+        true
     }
 
     /// `work` finds, on a thread of ours, refreshes that belong at this
@@ -10300,7 +10440,7 @@ impl HostList {
         scratch.chunks = spare_what_fits(chunks);
     }
 
-    /// Its prelude to [`PRELUDES`] (or gone, past [`PRELUDES_KEPT`]). Only
+    /// Its prelude to [`PRELUDES`] (or gone, past [`preludes_kept`]). Only
     /// after the list's last submission finished.
     pub(crate) fn give_prelude(&self) {
         if !prelude_pool() {
@@ -10310,7 +10450,7 @@ impl HostList {
             return;
         };
         let mut kept = PRELUDES.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.len() < PRELUDES_KEPT {
+        if kept.len() < preludes_kept() {
             kept.push(prelude);
         } else {
             drop(kept);
@@ -14033,6 +14173,45 @@ struct Presenter {
     presents_tearing: bool,
     /// A refused present was logged.
     present_refused: bool,
+    /// Presents mostrados num ritmo uniforme ([`pace`]).
+    pace: pace::Pace,
+}
+
+impl Presenter {
+    /// Mostra o back buffer, que tem o quadro `frame` do título (a cópia dele
+    /// foi enviada no lugar do quadro entre os envios), e conta o quadro.
+    /// `presenting`: o que a geração de quadros começou para ele
+    /// (`crate::streamline::present_begins`); nenhum para um present que foi
+    /// segurado ([`pace`]). Separado do present para a thread do ritmo
+    /// poder chamá-lo; do Darner (tyr0nsur/Darner, GPL-3.0).
+    fn show(&mut self, frame: u64, presenting: Option<crate::streamline::Presenting>) {
+        let mut showing = crate::timeline::span("the host's Present call");
+        let called = crate::streamline::present_called(&presenting);
+        // SAFETY: our own live swap chain, under the presenter's lock.
+        let shown = unsafe { self.swap_chain.Present(0, if self.presents_tearing { DXGI_PRESENT_ALLOW_TEARING } else { DXGI_PRESENT(0) }) };
+        let mut retry = None;
+        if shown.is_err() && self.presents_tearing {
+            // A white window on an RTX 5070 at 1440p (2026-11-28): presents that may tear
+            // were not shown. The rest of the run presents at the next refresh.
+            tracing::warn!(code = %shown, frame, "a present shown at once was refused; presenting at the next refresh for the rest of the run");
+            self.presents_tearing = false;
+            // SAFETY: as above.
+            retry = Some(unsafe { self.swap_chain.Present(0, DXGI_PRESENT(0)) }.0);
+        } else if shown.is_err() && !self.present_refused {
+            self.present_refused = true;
+            tracing::warn!(code = %shown, frame, "a present was refused (logged once)");
+        }
+        crate::streamline::present_returned(called);
+        crate::streamline::present_ends(presenting);
+        crate::streamline::fsr::presented(&self.swap_chain, frame);
+        showing.next("the frame meter");
+        self.pace.shown(Instant::now());
+        self.panel.frame(self.meter.line_due());
+        self.advisor.frame();
+        self.menu.frame();
+        self.meter.frame(self.hwnd, shown.0, retry);
+        showing.end();
+    }
 }
 
 /// Whether the swap chain lets a frame be shown as soon as it is presented, not at the screen's
@@ -14922,6 +15101,11 @@ impl Host {
         }
         let state_u32 = state;
         let p = presenter.as_mut()?;
+        // O present segurado pelo ritmo ([`pace`]) sai primeiro: a cópia deste
+        // quadro vai para o back buffer depois dele.
+        if let Some(held) = p.pace.take(true) {
+            p.show(held, None);
+        }
         if planes.is_some() && p.composer.as_ref().is_none_or(|c| c.format() != format) {
             let made = if composer_aside_on() {
                 let Some(made) = composer_aside(format) else {
@@ -15278,7 +15462,7 @@ impl Host {
             }
             #[cfg(feature = "diagnostics")]
             crate::replay::record::present(texture, state);
-            let mut showing = crate::timeline::span("the host's Present");
+            let showing = crate::timeline::span("the host's Present");
             // Frame generation: the frame's markers, constants and tags.
             let presenting = crate::streamline::present_begins(
                 frame,
@@ -15289,27 +15473,20 @@ impl Host {
                 },
                 video,
             );
-            let called = crate::streamline::present_called(&presenting);
-            let shown = p.swap_chain.Present(0, if p.presents_tearing { DXGI_PRESENT_ALLOW_TEARING } else { DXGI_PRESENT(0) });
-            let mut retry = None;
-            if shown.is_err() && p.presents_tearing {
-                // A white window on an RTX 5070 at 1440p (2026-11-28): presents that may tear
-                // were not shown. The rest of the run presents at the next refresh.
-                tracing::warn!(code = %shown, frame, "a present shown at once was refused; presenting at the next refresh for the rest of the run");
-                p.presents_tearing = false;
-                retry = Some(p.swap_chain.Present(0, DXGI_PRESENT(0)).0);
-            } else if shown.is_err() && !p.present_refused {
-                p.present_refused = true;
-                tracing::warn!(code = %shown, frame, "a present was refused (logged once)");
+            // Pronto cedo, e nada lê as texturas do quadro na chamada (sem
+            // geração de quadros, sem swap chain do Streamline ou do
+            // FidelityFX): segurado para um ritmo uniforme ([`pace`]).
+            let now = Instant::now();
+            let due = p.pace.ready(now).filter(|_| {
+                pace::on()
+                    && presenting.is_none()
+                    && !crate::streamline::swap_chain_proxied()
+                    && !crate::streamline::fsr::live_swap_chain()
+            });
+            match due {
+                Some(due) if pace::wake_at(due) => p.pace.hold(frame, due, now),
+                _ => p.show(frame, presenting),
             }
-            crate::streamline::present_returned(called);
-            crate::streamline::present_ends(presenting);
-            crate::streamline::fsr::presented(&p.swap_chain, frame);
-            showing.next("the frame meter");
-            p.panel.frame(p.meter.line_due());
-            p.advisor.frame();
-            p.menu.frame();
-            p.meter.frame(p.hwnd, shown.0, retry);
             showing.end();
             #[cfg(feature = "diagnostics")]
             let black = probe.is_some_and(|b| crate::capture::black(&b));
@@ -15319,6 +15496,21 @@ impl Host {
             #[cfg(not(feature = "diagnostics"))]
             Some(false)
         }
+    }
+
+    /// O present segurado pelo ritmo ([`pace`]) é mostrado se chegou a hora;
+    /// senão, quando ele vence. Para a thread que os mostra.
+    fn show_held(&self) -> Option<Instant> {
+        let mut presentation = self.presenter.lock().unwrap_or_else(|e| e.into_inner());
+        let p = presentation.presenter.as_mut()?;
+        let (_, due) = p.pace.held?;
+        if Instant::now() < due {
+            return Some(due);
+        }
+        if let Some(frame) = p.pace.take(false) {
+            p.show(frame, None);
+        }
+        None
     }
 
     /// Lets the swap chain and what presents with it go, once everything
@@ -15470,6 +15662,7 @@ impl Host {
                 tearing,
                 presents_tearing: tearing,
                 present_refused: false,
+                pace: pace::Pace::default(),
             })
         }
     }

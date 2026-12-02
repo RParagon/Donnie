@@ -292,6 +292,11 @@ unsafe impl Sync for Proxies {}
 static PROXIES: OnceLock<Proxies> = OnceLock::new();
 /// Our present goes through Streamline's swap chain.
 static SWAP_CHAIN_PROXIED: AtomicBool = AtomicBool::new(false);
+/// Se o nosso present passa pela swap chain do Streamline (então o ritmo
+/// de `host/pace.rs` não segura presents).
+pub(crate) fn swap_chain_proxied() -> bool {
+    SWAP_CHAIN_PROXIED.load(Acquire)
+}
 /// Our swap chain is Streamline's proxy of it ([`present_hooked`]).
 static PRESENT_HOOKED: AtomicBool = AtomicBool::new(false);
 

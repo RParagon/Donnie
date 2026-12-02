@@ -171,6 +171,25 @@ const SETTINGS: &[(&str, &str)] = &[
     // the heaviest, 30.1 -> 28.8 ms preparing; the picture unchanged.
     ("DONNIE_ASK_FIRST", "1"),
     ("DONNIE_ASK_EARLY", "2"),
+    // Menos esperas da placa e menos trabalho por draw: o código já estava aqui, desligado; o
+    // Darner (trustno1-coder e contribuidores, tyr0nsur/Darner, GPL-3.0) liga estes no play desde
+    // 2026-11-30 e os mantém nas versões seguintes. Rota nativa 1440p DLAA deles: 15,7 fps sem o
+    // conjunto, 17,4-18,4 com ele, quedas 12,7-15,7 em vez de 8,8-10 (o conjunto tinha outros
+    // interruptores também; a parte de cada um não foi medida à parte). Medidos sozinhos: a
+    // comparação dos buffers grandes na placa lia 2,2 GB por quadro só para o heap de constantes
+    // (LAZY_COMPARE_MB), e o planejamento das leituras dele 5,5 ms por quadro (LAZY_NARROW).
+    // Fora: CARD_ALL (um segundo lado em memória compartilhada para toda cópia pequena, o que
+    // pesa nos PCs de 16 GB, onde a memória compartilhada já acaba) e UAV_FOLD (listas que não
+    // fecham no Darner).
+    ("DONNIE_QUIET_WAITS", "1"),
+    ("DONNIE_TABLE_SAME", "1"),
+    ("DONNIE_LAZY_COMPARE_MB", "64"),
+    ("DONNIE_LAZY_NARROW", "1"),
+    // As duas escritas de flag "desenhado neste quadro" do build conhecido olham antes de
+    // escrever (donnie_loader::write_sites): medido no Darner (trustno1-coder e contribuidores,
+    // tyr0nsur/Darner, GPL-3.0), RTX 5080 / i9-13900K, faltas de escrita 53-63 mil -> 16-23 mil
+    // a cada 10 s, a thread que envia 33,8 -> 31,6 ms por quadro. Outro build: nada muda.
+    ("DONNIE_WRITE_SITES", "auto"),
 ];
 
 /// Settings a start keeps from its surroundings; every other
