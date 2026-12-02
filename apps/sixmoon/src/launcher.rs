@@ -28,7 +28,7 @@ const UPDATER: &str = include_str!("../../../scripts/update.ps1");
 const NOTES_PT: &str = include_str!("../../../docs/release/LEIA-ME.txt");
 const NOTES_EN: &str = include_str!("../../../docs/release/README.txt");
 /// The project's GitHub repository, for the updater.
-const REPO_NAME: &str = "srmooon/sixmoon";
+const REPO_NAME: &str = "RParagon/donnie"; // Donnie: o Launcher do Rafa atualiza; nunca o sixmoon por cima
 /// The launcher's pictures: sixmoon's own art (`assets\launcher`).
 const PICTURES: [(&str, &[u8]); 3] = [
     ("icon.png", include_bytes!("../../../assets/launcher/icon.png")),

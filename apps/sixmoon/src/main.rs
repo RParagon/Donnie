@@ -4,6 +4,7 @@
 //! the user's cache directory (outside the repository).
 
 mod census;
+mod donnie;
 mod inspect;
 #[cfg(windows)]
 mod play;
@@ -629,6 +630,11 @@ enum Console {
 }
 
 fn main() -> Result<()> {
+    // Donnie: a pasta própria e só pelo Launcher do Rafa (donnie.rs), antes de tudo.
+    donnie::use_own_home();
+    if !donnie::check() {
+        return Ok(());
+    }
     #[cfg(windows)]
     match_d3d12_core();
     #[cfg(windows)]
@@ -665,7 +671,11 @@ fn main() -> Result<()> {
             return done;
         }
         Command::Uninstall { quiet } => return launcher::uninstall(*quiet),
-        Command::Update { lang } => return launcher::update(lang),
+        // Donnie: quem atualiza é o Launcher do Rafa (o update do sixmoon baixaria o sixmoon por cima)
+        Command::Update { .. } => {
+            launcher::message("Donnie", "O Launcher do Rafa atualiza o Donnie sozinho.");
+            return Ok(());
+        }
         _ => {}
     }
     // Play puts its settings into the environment and names its log file
