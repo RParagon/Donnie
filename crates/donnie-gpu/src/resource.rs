@@ -1401,6 +1401,9 @@ struct Hosted {
     /// The lowest level a view asked for since it had no host copy
     /// ([`want_level`]; `u32::MAX`: none said).
     wanted: std::sync::atomic::AtomicU32,
+    /// Quantos dos maiores níveis a próxima cópia no host deixa de fora por
+    /// falta de espaço na placa ([`reduce_levels`]; 0: nenhum).
+    reduced: std::sync::atomic::AtomicU32,
     /// The next host copy takes the place of one with fewer levels.
     grown: std::sync::atomic::AtomicBool,
     /// When [`slot_evict`] last let its host copy go with its slots
@@ -1619,6 +1622,17 @@ pub(crate) fn want_level(this: This, first: u32) {
     };
     if host.base == 0 || host.base <= base_level(&r.desc, first) {
         return;
+    }
+    // Uma cópia feita sem os maiores níveis por falta de espaço
+    // ([`reduce_levels`]) só os recebe de volta quando a placa tem espaço:
+    // até lá fica borrada em vez de voltar a esperar (preta).
+    if r.host.reduced.load(Relaxed) > 0 {
+        if !LAST_ROOM.load(Relaxed) {
+            REDUCED_COUNTS[2].fetch_add(1, Relaxed);
+            return;
+        }
+        r.host.reduced.store(0, Relaxed);
+        REDUCED_COUNTS[1].fetch_add(1, Relaxed);
     }
     // One the host GPU wrote holds what title memory does not: made again
     // from title memory it lost it (a baked make-up copied into such a
@@ -2021,7 +2035,8 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             let viewed = crate::descriptor::host::first_viewed(r.data() as u64).unwrap_or(u32::MAX);
             let first = wanted.min(viewed);
             // (Sem vista ainda: do nível 0, que o teto de VRAM pode subir.)
-            base = base_level(&r.desc, if first == u32::MAX { 0 } else { first });
+            let first = if first == u32::MAX { 0 } else { first };
+            base = base_level(&r.desc, first.saturating_add(r.host.reduced.load(Relaxed)));
             if base > 0 && over_cap(&r.desc) > 0 {
                 let n = CAPPED.fetch_add(1, Relaxed) + 1;
                 if n == 1 || n.is_multiple_of(1000) {
@@ -2150,6 +2165,54 @@ pub(crate) fn object_texture_bytes(this: This) -> Option<u64> {
 /// which ended runs 20 and 24.
 #[cfg(windows)]
 pub(crate) fn room(memory: Option<[u64; 4]>) -> bool {
+    let room = room_now(memory);
+    // (Para as cópias feitas sem os maiores níveis: [`want_level`].)
+    LAST_ROOM.store(room, std::sync::atomic::Ordering::Relaxed);
+    room
+}
+
+/// Quantos dos maiores níveis de uma textura a primeira cópia pode deixar de
+/// fora quando a placa não tem espaço para ela inteira (`DONNIE_PRESSURE_LEVELS`,
+/// 2 por padrão, de 0 a 4; 0: nenhum, espera preta como antes). Borrada em vez
+/// de preta; os níveis voltam quando a placa tem espaço ([`want_level`]).
+/// (Porte de eikkapine/jaxe resource.rs `pressure_levels`, que vem do PR
+/// #1759 do upstream, 873d00c; GPL-3.0.)
+#[cfg(windows)]
+pub(crate) fn pressure_levels() -> u32 {
+    static LEVELS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *LEVELS.get_or_init(|| {
+        std::env::var("DONNIE_PRESSURE_LEVELS").ok().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(2).min(4)
+    })
+}
+
+/// Se a placa tinha espaço para texturas novas na última pergunta ([`room`]).
+#[cfg(windows)]
+static LAST_ROOM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Desde o início: primeiras cópias feitas sem os maiores níveis, cópias que
+/// os receberam de volta com espaço, pedidos de níveis ainda sem espaço.
+#[cfg(windows)]
+pub(crate) static REDUCED_COUNTS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// A textura colocada em `address` com a descrição `desc` vai ser feita sem
+/// os seus `levels` maiores níveis (a placa não tem espaço para ela inteira).
+#[cfg(windows)]
+pub(crate) fn reduce_levels(address: u64, desc: &[u32; 14], levels: u32) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let Some(this) = texture_at(address, desc) else { return };
+    resource(this).host.reduced.store(levels, Relaxed);
+    let n = REDUCED_COUNTS[0].fetch_add(1, Relaxed) + 1;
+    if n == 1 || n.is_multiple_of(500) {
+        tracing::info!(
+            so_far = n,
+            levels,
+            "no room on the card: a first host texture is made without its largest levels (blurry until there is room; DONNIE_PRESSURE_LEVELS=0: off)"
+        );
+    }
+}
+
+#[cfg(windows)]
+fn room_now(memory: Option<[u64; 4]>) -> bool {
     use std::sync::atomic::Ordering::Relaxed;
     const WITHOUT_BUDGET: u64 = 4 << 30;
     let limit = texture_budget_limit();
@@ -4479,6 +4542,7 @@ fn hand_out_resource(
             gone: std::sync::atomic::AtomicBool::new(false),
             placed: std::sync::atomic::AtomicBool::new(false),
             wanted: std::sync::atomic::AtomicU32::new(u32::MAX),
+            reduced: std::sync::atomic::AtomicU32::new(0),
             grown: std::sync::atomic::AtomicBool::new(false),
             slot_evicted: std::sync::atomic::AtomicU64::new(0),
             slot_returned: std::sync::atomic::AtomicU64::new(0),

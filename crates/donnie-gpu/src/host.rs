@@ -14136,6 +14136,16 @@ impl Meter {
                      first-upload room decisions: {allow} allowed, {explicit} refused by an explicit byte limit, {no_memory} without memory info, \
                      {allowance_off} with the allowance off, {filled} at the texture-copy ceiling, {whole} at the whole-card budget"
                 );
+                tracing::info!(
+                    "textures blurry instead of black (DONNIE_PRESSURE_LEVELS={}), since start: {} made without their largest levels, \
+                     {} given them back, {} asks while still no room; {} started below their largest levels for the VRAM cap \
+                     (DONNIE_TEXTURE_MAX)",
+                    crate::resource::pressure_levels(),
+                    crate::resource::REDUCED_COUNTS[0].load(Ordering::Relaxed),
+                    crate::resource::REDUCED_COUNTS[1].load(Ordering::Relaxed),
+                    crate::resource::REDUCED_COUNTS[2].load(Ordering::Relaxed),
+                    crate::resource::CAPPED.load(Ordering::Relaxed)
+                );
                 let [looks, mapped, same, staged, all, made, views] =
                     [0, 1, 2, 3, 4, 5, 6].map(|i| crate::draw::HEAP_TEXTURE_NANOS[i].swap(0, Ordering::Relaxed) / 1_000_000);
                 let rest = all.saturating_sub(looks + mapped + same + staged + made + views);
