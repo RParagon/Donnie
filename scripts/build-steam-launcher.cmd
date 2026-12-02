@@ -1,5 +1,5 @@
 @echo off
-rem Builds play-foxhound.exe: play-foxhound.ps1 as a program Steam will take.
+rem Builds play-donnie.exe: play-donnie-classico.ps1 as a program Steam will take.
 rem Steam's "Add a Non-Steam Game" browser lists .exe files only, so the script cannot be
 rem picked there; the program it builds starts PowerShell with that script and hands every
 rem argument on, so Steam's launch options are the script's own (see play-steam.rs).
@@ -23,14 +23,14 @@ if not defined RUSTC (
   exit /b 1
 )
 
-"%RUSTC%" --edition 2021 -O -C strip=symbols -o play-foxhound.exe play-steam.rs
+"%RUSTC%" --edition 2021 -O -C strip=symbols -o play-donnie.exe play-steam.rs
 if errorlevel 1 (
   echo The build failed; see the lines above.
   popd
   exit /b 1
 )
 
-echo Built "%~dp0play-foxhound.exe"
+echo Built "%~dp0play-donnie.exe"
 echo Point Steam at it: Add a Non-Steam Game, Browse, this file; then put the title's path
 echo into the game's Launch Options, e.g.
 echo     "D:\Games\MyDump\game_scarlett_master.exe"

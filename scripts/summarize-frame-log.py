@@ -1,4 +1,4 @@
-"""Summarize sixmoon diagnostic frame samples without printing raw log lines."""
+"""Summarize donnie diagnostic frame samples without printing raw log lines."""
 
 import argparse
 from bisect import bisect_left

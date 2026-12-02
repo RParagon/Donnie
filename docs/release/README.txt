@@ -1,7 +1,7 @@
-sixmoon 1.1.7 (by srmoon)
+donnie 1.1.7 (by srmoon)
 =========================
 
-Runs Xbox Series games on PC, from YOUR OWN dump. sixmoon carries nothing of
+Runs Xbox Series games on PC, from YOUR OWN dump. donnie carries nothing of
 the game (nor does the pipeline list: see PIPELINES below and ASSETS.md).
 
 NEW IN 1.1.7
@@ -69,7 +69,7 @@ NEW IN 1.1.3
   page (what changed in each version).
 
 NEW IN 1.1.2
-- LESS MEMORY: sixmoon turns on a set of memory switches it already had off
+- LESS MEMORY: donnie turns on a set of memory switches it already had off
   (the ones AconteseNvidia, by Rafa23xz, turns on): textures no shader read
   for a while let go, copies of the game's memory on the card's side, only
   the bytes that differ written back for textures. On the test PC (RTX 5090),
@@ -87,12 +87,12 @@ NEW IN 1.1.1
 - Turning on full ray tracing (experimental) now asks first and says the
   game's native ray tracing is already on.
 - SHORTCUTS (Tools): the launcher's shortcut on the desktop or in the Start
-  menu, and, once the shaders are preloaded, "sixmoon - play now" shortcuts
-  that open the game without the launcher (the same as "sixmoon.exe play";
+  menu, and, once the shaders are preloaded, "donnie - play now" shortcuts
+  that open the game without the launcher (the same as "donnie.exe play";
   they do not make the automatic save backup).
 
 NEW IN 1.1.0
-- MORE NATIVE FPS: sixmoon prepares each frame faster (memory guards without
+- MORE NATIVE FPS: donnie prepares each frame faster (memory guards without
   the lock every thread fought over, and Windows asked ahead). On the test PC
   (RTX 5090, Ryzen 9 9950X3D): light places 23.6 -> 27.2 fps, a crowded bar at
   night 17.9 -> 19.9, the street 24 -> 26.6.
@@ -126,10 +126,10 @@ NEW IN 1.0.1
 - The shaders preloaded with 1.0 stay good.
 
 NEW IN 1.0
-- LAUNCHER: a double click on sixmoon.exe opens a window of its own, in
+- LAUNCHER: a double click on donnie.exe opens a window of its own, in
   Portuguese, English and Spanish, with everything before the game starts:
   . PLAY, the recommended settings for your PC, and a notice of new versions;
-  . your copy of the game (it tells whether it is the build sixmoon knows);
+  . your copy of the game (it tells whether it is the build donnie knows);
   . PRELOAD SHADERS without starting the game;
   . every setting of the F1 menu, with what each one does;
   . CONTROLS: mouse and keyboard, sensitivity and every key (click it, press
@@ -142,8 +142,8 @@ NEW IN 1.0
     Direct3D 12 (Windows 10) and MFG Unlocker;
   . TOOLS: clear shaders, logs, report a bug, language, install;
   . a link to the project's GitHub page.
-- INSTALL: the launcher installs sixmoon as an app: a Start menu shortcut (and
-  a desktop one, if you want) and sixmoon in Windows' list of apps, from where
+- INSTALL: the launcher installs donnie as an app: a Start menu shortcut (and
+  a desktop one, if you want) and donnie in Windows' list of apps, from where
   it can be uninstalled. Saves and settings are kept on uninstall.
 - The black command windows stay hidden. To see them: TOOLS, "Show the command
   windows".
@@ -154,7 +154,7 @@ NEW IN 1.0
 - FULL RAY TRACING (EXPERIMENTAL): an extra we are still fixing. It builds the
   scene for the rays every frame, so they light everything. It costs a lot of
   frame rate, so it is off by default (F1, LIGHT, "Full ray tracing", or the
-  launcher's Settings). Without it, sixmoon's light estimate fills in the light
+  launcher's Settings). Without it, donnie's light estimate fills in the light
   for next to nothing.
 - Many shader translator errors fixed (0 errors in the 32-lane tests).
 - On Linux (Wine/Proton) the launcher warns that it may not work.
@@ -170,8 +170,8 @@ WHAT YOU NEED
   game_scarlett_master.exe).
 
 HOW TO USE IT
-1. Unzip everything anywhere (the "pipelines" folder stays beside sixmoon.exe).
-2. Double-click sixmoon.exe: the launcher opens.
+1. Unzip everything anywhere (the "pipelines" folder stays beside donnie.exe).
+2. Double-click donnie.exe: the launcher opens.
 3. Under "Your copy of the game", PICK: your dump's game_scarlett_master.exe.
 4. If you like, INSTALL (Start menu, desktop and the list of apps).
 5. APPLY the recommended settings.
@@ -179,7 +179,7 @@ HOW TO USE IT
 7. PLAY.
 
 IN THE GAME
-- F1 opens sixmoon's menu (mouse, keyboard or pad; View + Menu together on a
+- F1 opens donnie's menu (mouse, keyboard or pad; View + Menu together on a
   pad). F3: stats panel. F8: marks a bug in the log with a screenshot.
 - With "Mouse and keyboard" on: WASD moves, the mouse turns the camera, left
   button fires, right aims/interacts, Shift sprints, Space jumps (car:
@@ -195,18 +195,18 @@ art of the game; the shaders come from your dump, at the preload. Details in
 ASSETS.md.
 
 WHERE THINGS ARE
-%LOCALAPPDATA%\sixmoon  (saves in data, logs in logs, F8 screenshots in
-logs\marks, settings in sixmoon-settings.txt, keys in bindings.ini, shader
+%LOCALAPPDATA%\donnie  (saves in data, logs in logs, F8 screenshots in
+logs\marks, settings in donnie-settings.txt, keys in bindings.ini, shader
 cache in cache)
-Save backups: Documents\sixmoon saves
-Installed program: %LOCALAPPDATA%\Programs\sixmoon
+Save backups: Documents\donnie saves
+Installed program: %LOCALAPPDATA%\Programs\donnie
 
 IN RECOMPLAUNCHER
 RecompLauncher asks for your dump's folder, preloads the shaders as its
-prepare step and shows every sixmoon setting on the game's page.
+prepare step and shows every donnie setting on the game's page.
 
 LICENSE
-GPL-3.0-or-later (LICENSE file). Source: https://github.com/srmooon/sixmoon
+GPL-3.0-or-later (LICENSE file). Source: https://github.com/RParagon/Donnie
 Third-party files and the pipeline list are explained in ASSETS.md.
 DLSS and frame generation are NVIDIA's, FSR 3 is AMD's and the Agility SDK is
 Microsoft's, downloaded from them, under their licenses.

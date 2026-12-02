@@ -1,9 +1,9 @@
 # Ray tracing in this fork: what the title does and what has been built
 
-Status, 2026-11-25, midday: **with `SIXMOON_BVH_BUILDER=1` rooms get their
+Status, 2026-11-25, midday: **with `DONNIE_BVH_BUILDER=1` rooms get their
 indirect light** (runs light-10, light-11, n19), for some 40 ms more of the
 card's time a frame (the dorm: 75 of 90 ms busy against 34 of 64). Off by
-default. **`SIXMOON_AMBIENT=1`** puts an estimate of that light in its place
+default. **`DONNIE_AMBIENT=1`** puts an estimate of that light in its place
 for next to nothing (below).
 
 ## What the title does
@@ -50,7 +50,7 @@ shaders and emulates the one instruction.
 3. **The ray test, emulated in DXIL.** Four slab tests and a sorting network
    for box nodes; a watertight ray/triangle test for triangle nodes; both forms
    of the instruction. A plain Rust reference lives in
-   `crates/sixmoon-shader/src/bvh.rs`; tests run the emitted DXIL on the GPU
+   `crates/donnie-shader/src/bvh.rs`; tests run the emitted DXIL on the GPU
    over 311 ray/node cases and compare with the reference bit for bit.
 4. **The trace and shading programs translate** (59 of 64 trace programs, and
    the irradiance-cache shading program). This needed lane masks treated as
@@ -58,12 +58,12 @@ shaders and emulates the one instruction.
    64-lane waves running on a GPU with 32-lane waves.
 5. **A safety rule on the host side.** The builder's stages run only while
    every builder pipeline the title has created has a host pipeline; otherwise
-   none run (`SIXMOON_BVH_BUILDER=1` asks for it; `SIXMOON_BVH_QUARANTINE=1`
+   none run (`DONNIE_BVH_BUILDER=1` asks for it; `DONNIE_BVH_QUARANTINE=1`
    also keeps the builder's stores out of title memory, for a first test). A
    partly working builder wrote garbage bounds into title memory and crashed
    the title.
 
-## The structures (from dumps of the arenas, `SIXMOON_MEMORY_DUMP`)
+## The structures (from dumps of the arenas, `DONNIE_MEMORY_DUMP`)
 
 - Header, 64 bytes: dword 0 the version 6 in the low half and marks in the high
   (0x8000 bottom level, 0x4 compacted, 0x2 rehydrated, 0x100 still packed),
@@ -91,20 +91,20 @@ after it was given them as an unordered access view.
 
 | variable | does |
 |---|---|
-| `SIXMOON_BVH_BUILDER=1` | the builder's stages run |
-| `SIXMOON_BVH_FENCES=0` | no fences around the builder's buffer atomics (beloooo's 72e748ea has them too) |
-| `SIXMOON_BVH_SIZES_WAIT=1` | submissions that ask for structures' sizes are waited for (off: no help, slow) |
-| `SIXMOON_BVH_BOUNDS=0` | the builder's accesses are not bounded |
-| `SIXMOON_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics); every 600 frames a line "bvh trace summary" counts, for the whole run, the copies made while the size's place held another value and the copies that land on another |
-| `SIXMOON_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics) |
-| `SIXMOON_BVH_SIZE_ANSWER=0` | leaves compacted-size slots to the builder's own late store (on by default) |
-| `SIXMOON_BVH_QUARANTINE=1` | nothing it stores comes back to title memory |
-| `SIXMOON_RT_FAULT_MB` | the budget for pages taken by faults (1024 MiB) |
-| `SIXMOON_RT_FAULT_KEEP=0` | keep the old, once-only count of 2048 faulted pages |
-| `SIXMOON_MEMORY_CARD_MB` | the most of it on the card (4096) |
-| `SIXMOON_MEMORY_OWNED=0` | the kernel is asked what was written in the arenas and the directory, as before (on: `memory.rs` tells its own writes) |
-| `SIXMOON_MEMORY_DUMP=<folder>` | a file `go` there writes the arenas out (diagnostics) |
-| `SIXMOON_UPLOAD_LOW=0`, `SIXMOON_LENT_HEAP=0` | lists' upload memory above 2^40, no view heap for lists without one, as before |
+| `DONNIE_BVH_BUILDER=1` | the builder's stages run |
+| `DONNIE_BVH_FENCES=0` | no fences around the builder's buffer atomics (beloooo's 72e748ea has them too) |
+| `DONNIE_BVH_SIZES_WAIT=1` | submissions that ask for structures' sizes are waited for (off: no help, slow) |
+| `DONNIE_BVH_BOUNDS=0` | the builder's accesses are not bounded |
+| `DONNIE_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics); every 600 frames a line "bvh trace summary" counts, for the whole run, the copies made while the size's place held another value and the copies that land on another |
+| `DONNIE_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics) |
+| `DONNIE_BVH_SIZE_ANSWER=0` | leaves compacted-size slots to the builder's own late store (on by default) |
+| `DONNIE_BVH_QUARANTINE=1` | nothing it stores comes back to title memory |
+| `DONNIE_RT_FAULT_MB` | the budget for pages taken by faults (1024 MiB) |
+| `DONNIE_RT_FAULT_KEEP=0` | keep the old, once-only count of 2048 faulted pages |
+| `DONNIE_MEMORY_CARD_MB` | the most of it on the card (4096) |
+| `DONNIE_MEMORY_OWNED=0` | the kernel is asked what was written in the arenas and the directory, as before (on: `memory.rs` tells its own writes) |
+| `DONNIE_MEMORY_DUMP=<folder>` | a file `go` there writes the arenas out (diagnostics) |
+| `DONNIE_UPLOAD_LOW=0`, `DONNIE_LENT_HEAP=0` | lists' upload memory above 2^40, no view heap for lists without one, as before |
 
 Every ten seconds the log has a line "title memory by address: ..." with pages,
 dispatches, faults and what came.
@@ -112,23 +112,23 @@ dispatches, faults and what came.
 ## Known gaps
 
 - Dynamic structures overlap each other (8 of 65 good in run light-10, 48 of
-  275 in light-15). Part of the cause, run light-11's trace (`SIXMOON_BVH_TRACE=1`): the title asks for a new
+  275 in light-15). Part of the cause, run light-11's trace (`DONNIE_BVH_TRACE=1`): the title asks for a new
   structure's compacted size, reads it one or two frames later without looking
   whether it is there, takes memory of that size and has the structure copied
   into it. Our submissions land up to two frames late; the title read what the
   slot held before, another structure's size, and the copy wrote over the
-  neighbours. Waiting for a submission that asks (`SIXMOON_BVH_SIZES_WAIT=1`)
+  neighbours. Waiting for a submission that asks (`DONNIE_BVH_SIZES_WAIT=1`)
   did not mend it and costs some 20 ms a frame (light-15): the title asks in
   every frame, and what it read was as old as before. Open. With
-  `SIXMOON_THIN` the title's submit calls return at once
-  (`SIXMOON_ASYNC_SUBMIT`) and the title runs up to a frame ahead of our
+  `DONNIE_THIN` the title's submit calls return at once
+  (`DONNIE_ASYNC_SUBMIT`) and the title runs up to a frame ahead of our
   submitting thread, so a wait there comes after the title has read the slot;
   the slot is reused by the next frame's asking, and the title reads it in
   the same frame. Holding the title at its present did not change it;
   holding its submit of the asking list until the size had landed gave up
   (30-150 ms): the asking submission is not sent while the title is held,
   and it runs behind the frame before on the one host queue (runs of
-  2026-11-28, RTX 5080, the summary line of `SIXMOON_BVH_TRACE`: hundreds of
+  2026-11-28, RTX 5080, the summary line of `DONNIE_BVH_TRACE`: hundreds of
   copies landing on others right after loading and at cutscene changes, next
   to none in a steady scene).
 - Dynamic structures could overlap each other (8 of 65 good in run light-10,
@@ -136,16 +136,16 @@ dispatches, faults and what came.
   size, reads it one or two frames later without looking whether it is there,
   takes memory of that size and has the structure copied into it. Our
   submissions land late, so it could read another structure's size. With
-  `SIXMOON_BVH_SIZE_ANSWER` (on unless `0`), the builder's prebuild and
+  `DONNIE_BVH_SIZE_ANSWER` (on unless `0`), the builder's prebuild and
   batched-build methods are watched and its own maximum size for those inputs
   is in the slot when the title reads it. A slot that holds such an answer
   keeps it against the builder's late store until the title asks for another
   kind of information there. Waiting for a submission that asks
-  (`SIXMOON_BVH_SIZES_WAIT=1`) did not mend it and cost some 20 ms a frame
+  (`DONNIE_BVH_SIZES_WAIT=1`) did not mend it and cost some 20 ms a frame
   (light-15).
 - What a structure that was written over says of its size sent the builder's
   copy of it through gigabytes of other structures; bounded now
-  (`SIXMOON_BVH_BOUNDS`). Pages touched that are not there: 2,500 a frame
+  (`DONNIE_BVH_BOUNDS`). Pages touched that are not there: 2,500 a frame
   before, 90 after (the dorm).
 - The card's time in the dorm with the builder (timing run light-13, title's
   commands 84 ms): `CopyForBVHUpdate` 13.3 ms in 63 dispatches (before the
@@ -165,12 +165,12 @@ dispatches, faults and what came.
   of two boxes entered at the same distance, and the result for a ray exactly
   through an edge.
 
-## Without rays: the stand-in (`crates/sixmoon-gpu/src/ambient.rs`)
+## Without rays: the stand-in (`crates/donnie-gpu/src/ambient.rs`)
 
 Without structures every ray misses. The title's program that resolves the
 diffuse light of its screen probes (`CS_ScreenProbes_TemporalResolve_*`, list
 184 of a frame) then leaves the sky's light outdoors, nothing indoors, and in
-blocks of tiles what the probes' memory held. `SIXMOON_AMBIENT=<share>` raises
+blocks of tiles what the probes' memory held. `DONNIE_AMBIENT=<share>` raises
 it to an estimate right after that program: the title keeps, for its own screen
 traces, the light visible surfaces send out (`CS_CacheScreenSpaceRadiance`,
 1280x720, the frame before); its mean in 64x36 cells is gathered at 160x90
@@ -179,25 +179,25 @@ directional value; each pixel takes it between the points by depth, with its
 normal and a shade in creases. So level and tint follow the hour, the room and
 its lamps. What the program left counts up to four times the estimate.
 
-Where it can be put, and the crease shade, are beloooo's (sixmoon-Belobug-AMD
-06031237, 4f45ab88, cd9f78ce); `SIXMOON_AMBIENT=constant:<level>` is that
+Where it can be put, and the crease shade, are beloooo's (donnie-Belobug-AMD
+06031237, 4f45ab88, cd9f78ce); `DONNIE_AMBIENT=constant:<level>` is that
 fork's constant.
 
 | variable | does |
 |---|---|
-| `SIXMOON_AMBIENT=<share>` | the estimate, 1 all of it (unset: the title's own) |
-| `SIXMOON_AMBIENT=constant:<level>` | the same light everywhere |
-| `SIXMOON_AMBIENT_SHADE=<strength>,<metres>` | the creases (1,0.6) |
-| `SIXMOON_AMBIENT_AIR=<multiple>` | what the air scatters is bounded by a multiple of the light around (off: the brown veil in the day room stays with it, light-14) |
+| `DONNIE_AMBIENT=<share>` | the estimate, 1 all of it (unset: the title's own) |
+| `DONNIE_AMBIENT=constant:<level>` | the same light everywhere |
+| `DONNIE_AMBIENT_SHADE=<strength>,<metres>` | the creases (1,0.6) |
+| `DONNIE_AMBIENT_AIR=<multiple>` | what the air scatters is bounded by a multiple of the light around (off: the brown veil in the day room stays with it, light-14) |
 
 It is off while the builder runs.
 
 ## Where to look
 
-- `crates/sixmoon-shader/src/bvh.rs`: the reference for the node test.
-- `crates/sixmoon-shader/src/emit/lower.rs`: the lowering of the two
+- `crates/donnie-shader/src/bvh.rs`: the reference for the node test.
+- `crates/donnie-shader/src/emit/lower.rs`: the lowering of the two
   instructions and of memory by address (`Lower::memory`).
-- `crates/sixmoon-shader/src/resource.rs`: address tracking for descriptors
+- `crates/donnie-shader/src/resource.rs`: address tracking for descriptors
   and raw addresses.
-- `crates/sixmoon-gpu/src/pipeline.rs`, `draw.rs`: the builder rule and the
+- `crates/donnie-gpu/src/pipeline.rs`, `draw.rs`: the builder rule and the
   host side of root views and title memory.

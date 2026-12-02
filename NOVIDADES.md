@@ -1,4 +1,42 @@
 # Novidades do Donnie
 
-## Próxima versão
-- Primeira versão: a base do sixmoon 1.1.7, com pasta própria (`%LOCALAPPDATA%\Donnie`), aberta pelo Launcher do Rafa e atualizada por ele.
+## 0.1.0 (beta 1)
+O primeiro Donnie: a base do sixmoon 1.1.7 com o melhor dos outros ports e as correções que os dados do Launcher do Rafa apontaram. Cada mudança pode ser desligada por uma variável `DONNIE_*` (está entre parênteses).
+
+**Quedas e travamentos nas NVIDIA ("device removed")**
+- Dispatches de mais de 65.535 grupos rodam em partes nas placas de 32 lanes, dentro do limite do D3D12, sem perder pedaços da imagem (`DONNIE_SPLIT_DISPATCH`; do Whiplash).
+- Shaders de mesh acima de 32 KiB são ligados ao shader de pixel por padrão (`DONNIE_MESH_LINK`; do Darner).
+- Barreiras de grupo só onde todas as threads chegam; o atlas de luz das partículas sai da forma que perdia a placa (`DONNIE_WIDE_UNIFORM`, `DONNIE_LIGHT_ATLAS_WIDE`; do Darner).
+- A espera de 32 bits respeita a máscara do jogo (`DONNIE_WAIT_MASK`; do Whiplash e do ReVIctory).
+
+**Estabilidade em qualquer placa**
+- O jogo não para mais por achar que passou do limite de memória em sessões longas (`DONNIE_TITLE_MEMORY`; do Darner).
+- Uma lista de comandos que falha não encerra mais o jogo (`DONNIE_CLOSE_RECOVER`; do Darner).
+- A corrida nas cópias write-combined, que corrompia dados, foi corrigida (`DONNIE_WC_TRACK`; do Whiplash).
+- A thread do relay que morria congelava o jogo; agora vira um erro claro.
+- Textura sem memória é tentada de novo depois de 500 ms (`DONNIE_TEXTURE_RETRY`; do Whiplash).
+- Constantes desatualizadas depois de um corte de lista (`DONNIE_CUT_TABLES`; do Whiplash).
+- 512 MB reservados abaixo de 4 GiB: com geração de quadros, o jogo fechava antes de abrir a janela (`DONNIE_LOW_SPARE_MB`; do VIctory NVIDIA, pelo foxhound).
+- Pilha de 32 MiB nas threads que montam pipelines (`DONNIE_PIPELINE_STACK_MB`; do Whiplash).
+
+**AMD**
+- O compilador do driver (amdxc64) que cai ao montar um pipeline não derruba mais o jogo: o pipeline vai para a lista de pular (`DONNIE_COMPILER_GUARD`; do jaxe e do Whiplash AMD).
+- Proteções para RDNA 4 no tradutor e o pipeline conhecido que derruba o driver das RX 9000 fica de fora (`DONNIE_SIZE_QUERIES_KEPT`, `DONNIE_RDNA4_LEAVE_OUT`; do jaxe).
+- O dobro do heap de views: menos coisas sumindo em cenas cheias (`DONNIE_VIEW_HEAP_BITS`; do jaxe).
+
+**Memória e PCs mais fracos**
+- Pressão da memória compartilhada com a placa (o Windows dá a ela metade da RAM): menos quedas por falta de memória em PCs de 16 e 24 GB (`DONNIE_SHARED_PRESSURE`; do cool_fox).
+- Limites de pressão pelo tamanho da RAM do PC (`DONNIE_PRESSURE_RELATIVE`; do foxhound).
+- Com a VRAM cheia, texturas um pouco mais borradas em vez de pretas (`DONNIE_TEXTURE_MAX`, `DONNIE_PRESSURE_LEVELS`; do jaxe e do Whiplash AMD).
+- O DLSS sem VRAM baixa o orçamento aos poucos, e a geração de quadros guarda um espaço (`DONNIE_DLSS_SHED`, `DONNIE_FRAMEGEN_RESERVE_MB`; do foxhound).
+- Cuidados para PCs de 16 GB sem Resizable BAR (`DONNIE_SEGMENT_TIGHT`, `DONNIE_STAGING_MAX_MB`; do jaxe).
+
+**Desempenho**
+- Ritmo de quadros mais uniforme (`DONNIE_PRESENT_PACE`; do Darner).
+- Menos espera na thread que envia para a placa (`DONNIE_SWEEP_THREAD`, `DONNIE_RESIDENT_AHEAD`; do Darner) e os padrões de espera do Darner.
+
+**Imagem**
+- Cenas pretas por NaN no HDR e shaders que rodavam demais com textura vazia (do Leila); pixels pretos no multiply-add legado (`DONNIE_LEGACY_MAD`; do Leila).
+
+**O Donnie**
+- Nome, ícone e pasta próprios (`%LOCALAPPDATA%\donnie`); abre e atualiza pelo Launcher do Rafa.

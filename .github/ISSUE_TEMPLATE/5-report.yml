@@ -32,7 +32,7 @@ body:
   - type: input
     id: release
     attributes:
-      label: sixmoon release or commit
+      label: donnie release or commit
       description: F3 shows it on the panel (BUILD ...).
       placeholder: v2026.11.28.03
     validations:
@@ -48,8 +48,8 @@ body:
       label: Logs
       description: |
         Drag both files into this box. Paste `%LOCALAPPDATA%` into the address bar of File Explorer to get there.
-        1. The play log, in `%LOCALAPPDATA%ictory\logs\`: the newest `sixmoon-nvidia-play-<date>-<time>-<number>.log`. The window shows its path at the start, on the line `Log: ...`.
-        2. The crash log: `%LOCALAPPDATA%\sixmoon\data952987A\crashes.log`, and the newest `sixmoon-<date>-<time>-<number>.crash.log` in `%LOCALAPPDATA%\sixmoon\data952987A	emp\` if there is one from that run.
+        1. The play log, in `%LOCALAPPDATA%ictory\logs\`: the newest `donnie-nvidia-play-<date>-<time>-<number>.log`. The window shows its path at the start, on the line `Log: ...`.
+        2. The crash log: `%LOCALAPPDATA%\donnie\data952987A\crashes.log`, and the newest `donnie-<date>-<time>-<number>.crash.log` in `%LOCALAPPDATA%\donnie\data952987A	emp\` if there is one from that run.
     validations:
       required: false
   - type: dropdown

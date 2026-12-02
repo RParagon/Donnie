@@ -13,15 +13,15 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates
-sixmoon-core = { path = "crates/sixmoon-core" }
-sixmoon-pe = { path = "crates/sixmoon-pe" }
-sixmoon-loader = { path = "crates/sixmoon-loader" }
-sixmoon-hle = { path = "crates/sixmoon-hle" }
-sixmoon-gpu = { path = "crates/sixmoon-gpu" }
-sixmoon-shader = { path = "crates/sixmoon-shader" }
-sixmoon-formats = { path = "crates/sixmoon-formats" }
-sixmoon-pipeline = { path = "crates/sixmoon-pipeline" }
-sixmoon-game = { path = "crates/sixmoon-game" }
+donnie-core = { path = "crates/donnie-core" }
+donnie-pe = { path = "crates/donnie-pe" }
+donnie-loader = { path = "crates/donnie-loader" }
+donnie-hle = { path = "crates/donnie-hle" }
+donnie-gpu = { path = "crates/donnie-gpu" }
+donnie-shader = { path = "crates/donnie-shader" }
+donnie-formats = { path = "crates/donnie-formats" }
+donnie-pipeline = { path = "crates/donnie-pipeline" }
+donnie-game = { path = "crates/donnie-game" }
 
 # External crates
 anyhow = "1.0.104"
@@ -73,7 +73,7 @@ opt-level = 2
 debug = "line-tables-only"
 
 # The development build: release code generation plus the `diagnostics`
-# feature (`cargo build --profile diag -p sixmoon --features diagnostics`),
+# feature (`cargo build --profile diag -p donnie --features diagnostics`),
 # kept in its own folder so it does not evict the plain release build.
 [profile.diag]
 inherits = "release"

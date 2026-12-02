@@ -10,8 +10,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-// (The two largest files of source are the translator's lowering, `crates/sixmoon-shader/src/emit/lower.rs`,
-// 688 KiB, and `crates/sixmoon-gpu/src/host.rs`, 593 KiB, on 2026-11-29; the first grew from 570 to
+// (The two largest files of source are the translator's lowering, `crates/donnie-shader/src/emit/lower.rs`,
+// 688 KiB, and `crates/donnie-gpu/src/host.rs`, 593 KiB, on 2026-11-29; the first grew from 570 to
 // 688 KiB in four days.)
 const MAX_FILE_SIZE: usize = 1024 * 1024;
 const MAX_ENCODED_RUN: usize = 512;
@@ -23,7 +23,7 @@ const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",
     ".gitattributes",
     ".editorconfig",
-    ".sixmoon-root",
+    ".donnie-root",
     "pre-commit",
     "LICENSE",
     "LICENSE-MIT",
@@ -32,14 +32,14 @@ const ALLOWED_NAMES: &[&str] = &[
 
 /// Paths explicitly exempted, with a reason. Keep this empty if at all possible.
 const EXCEPTIONS: &[(&str, &str)] = &[
-    ("assets/sixmoon.ico", "sixmoon's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
-    ("assets/launcher/icon.png", "sixmoon's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
-    ("assets/launcher/logo.png", "sixmoon's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
-    ("assets/launcher/backdrop.jpg", "sixmoon's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
-    ("apps/sixmoon/sixmoon.rc", "the resource script that puts that icon and the version into sixmoon.exe (text; Windows SDK rc.exe)"),
-    ("crates/sixmoon-loader/src/heap_sites/frame_users.rs", "per-build offsets, lengths and BLAKE3-64 tags of the frame allocator's store sites (allowed: offsets of what we hook and build identities, no bytes of the title); its table is one long run of 0x literals"),
+    ("assets/donnie.ico", "donnie's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
+    ("assets/launcher/icon.png", "donnie's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
+    ("assets/launcher/logo.png", "donnie's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
+    ("assets/launcher/backdrop.jpg", "donnie's own art, drawn for the project and owned by it, nothing of any game: the program's icon and the launcher's pictures (owner's decision, 2026-11-30)"),
+    ("apps/donnie/donnie.rc", "the resource script that puts that icon and the version into donnie.exe (text; Windows SDK rc.exe)"),
+    ("crates/donnie-loader/src/heap_sites/frame_users.rs", "per-build offsets, lengths and BLAKE3-64 tags of the frame allocator's store sites (allowed: offsets of what we hook and build identities, no bytes of the title); its table is one long run of 0x literals"),
     (
-    "crates/sixmoon-formats/src/bcpack-tables.bin",
+    "crates/donnie-formats/src/bcpack-tables.bin",
     "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
 )];
 

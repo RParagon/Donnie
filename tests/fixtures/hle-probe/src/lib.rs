@@ -1,5 +1,5 @@
 //! A stand-in for a title, written by us. It imports from DLLs that do not
-//! exist on a PC, which is exactly the situation sixmoon-loader handles.
+//! exist on a PC, which is exactly the situation donnie-loader handles.
 //! Loaded normally, this DLL would fail with "module not found".
 
 use std::ffi::c_void;
@@ -12,21 +12,21 @@ unsafe extern "system" {
     fn XGameRuntimeInitialize() -> i32;
 }
 
-#[link(name = "sixmoon-probe-missing", kind = "raw-dylib")]
+#[link(name = "donnie-probe-missing", kind = "raw-dylib")]
 unsafe extern "system" {
-    fn sixmoonProbeNotImplemented(x: u64) -> u64;
+    fn donnieProbeNotImplemented(x: u64) -> u64;
 }
 
 // A DLL the "title" ships; the test supplies a renamed copy of version.dll.
-#[link(name = "sixmoon-probe-title", kind = "raw-dylib")]
+#[link(name = "donnie-probe-title", kind = "raw-dylib")]
 unsafe extern "system" {
     fn GetFileVersionInfoSizeW(path: *const u16, handle: *mut u32) -> u32;
 }
 
 // Delay-loaded (see build.rs): bound through the delay-load table.
-#[link(name = "sixmoon-probe-delayed", kind = "raw-dylib")]
+#[link(name = "donnie-probe-delayed", kind = "raw-dylib")]
 unsafe extern "system" {
-    fn sixmoonProbeDelayed() -> u32;
+    fn donnieProbeDelayed() -> u32;
 }
 
 #[link(name = "kernel32")]
@@ -67,13 +67,13 @@ pub extern "system" fn probe_title() -> u32 {
 /// A delay-loaded console API.
 #[unsafe(no_mangle)]
 pub extern "system" fn probe_delayed() -> u32 {
-    unsafe { sixmoonProbeDelayed() }
+    unsafe { donnieProbeDelayed() }
 }
 
 /// Nobody implements this one: it must land in an unimplemented-import stub.
 #[unsafe(no_mangle)]
 pub extern "system" fn probe_missing() -> u64 {
-    unsafe { sixmoonProbeNotImplemented(42) }
+    unsafe { donnieProbeNotImplemented(42) }
 }
 
 static TLS_THREAD_STARTS: AtomicU32 = AtomicU32::new(0);

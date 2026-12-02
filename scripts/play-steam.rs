@@ -1,13 +1,13 @@
-//! `play-foxhound.exe`: `scripts\play-foxhound.ps1` as a program Steam will take.
+//! `play-donnie.exe`: `scripts\play-donnie-classico.ps1` as a program Steam will take.
 //!
 //! Steam's "Add a Non-Steam Game" browser lists `.exe` files only, so the script launcher
 //! cannot be picked there, and a game started outside Steam gets neither Steam's overlay nor
 //! Steam Input. Steam Input is what a Stadia controller needs: over Bluetooth it is a generic
 //! HID pad, not XInput, and Steam Input is what turns it into the virtual Xbox pad the title
-//! reads (`XInputGetState`, crates\sixmoon-hle\src\modules\gameinput.rs).
+//! reads (`XInputGetState`, crates\donnie-hle\src\modules\gameinput.rs).
 //!
 //! So this program is the script with a program's name: it starts Windows PowerShell with the
-//! `play-foxhound.ps1` beside it and hands on every argument it was given, which makes Steam's
+//! `play-donnie-classico.ps1` beside it and hands on every argument it was given, which makes Steam's
 //! launch options the script's own options:
 //!
 //!     -Exe "D:\Games\MyDump\game_scarlett_master.exe"
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 /// The launcher this program stands in for, looked for beside the program.
-const SCRIPT: &str = "play-foxhound.ps1";
+const SCRIPT: &str = "play-donnie-classico.ps1";
 
 /// Where the arguments are read from when none are given on the command line.
 const ARGS_FILE: &str = "play-args.txt";
@@ -105,7 +105,7 @@ fn read_args_file(path: &Path) -> std::io::Result<Vec<String>> {
 }
 
 /// The script's arguments: a first one that is not a switch is the title's path and gets
-/// `-Exe` in front of it (`play-foxhound.exe "D:\Games\MyDump\game_scarlett_master.exe"`), so
+/// `-Exe` in front of it (`play-donnie.exe "D:\Games\MyDump\game_scarlett_master.exe"`), so
 /// Steam's launch options can be just the path.
 fn script_args(given: Vec<String>) -> Vec<String> {
     let mut args = given;
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn the_script_is_beside_the_program() {
         let here = std::env::current_dir().unwrap();
-        assert_eq!(here.join(SCRIPT).file_name().unwrap(), "play-foxhound.ps1");
+        assert_eq!(here.join(SCRIPT).file_name().unwrap(), "play-donnie-classico.ps1");
         assert!(powershell().is_absolute());
     }
 }
