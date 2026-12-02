@@ -317,6 +317,28 @@ pub(crate) fn amd(device: &ID3D12Device) -> bool {
     vendor(device) == Some(0x1002)
 }
 
+/// Se `device` é de uma placa AMD RDNA4 (RX 9060 / 9070, Radeon AI PRO R9700): o id PCI
+/// na faixa 0x7550-0x75ff (Navi 48 e Navi 44) ou "RX 9" no nome. É onde o compilador do
+/// driver cai em pipelines conhecidos (`pipeline::make`, `RDNA4_LEAVE_OUT`).
+pub(crate) fn rdna4(device: &ID3D12Device) -> bool {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
+    // SAFETY: consultas simples.
+    let desc = unsafe {
+        CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
+            .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(device.GetAdapterLuid()))
+            .and_then(|a| a.GetDesc1())
+    };
+    let Ok(desc) = desc else {
+        return false;
+    };
+    let name = String::from_utf16_lossy(&desc.Description);
+    rdna4_card(desc.VendorId, desc.DeviceId, name.trim_end_matches('\0'))
+}
+
+fn rdna4_card(vendor: u32, device: u32, name: &str) -> bool {
+    vendor == 0x1002 && ((0x7550..=0x75ff).contains(&device) || name.contains("RX 9") || name.contains("R9700"))
+}
+
 /// Se a placa de `device` roda dispatches indiretos de mais de 65.535 grupos
 /// em x como pedidos ([`widest`]): a da AMD; a da NVIDIA só com
 /// `DONNIE_INDIRECT_WIDE=1` (o comportamento antigo, que era o padrão).
@@ -845,6 +867,16 @@ pub(crate) mod tests {
     use windows::Win32::Graphics::Dxgi::*;
     use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
     use windows::core::Interface;
+
+    #[test]
+    fn rdna4_cards_are_told_apart() {
+        assert!(rdna4_card(0x1002, 0x7550, "AMD Radeon RX 9070 XT"));
+        assert!(rdna4_card(0x1002, 0x7590, "AMD Radeon RX 9060 XT"));
+        assert!(rdna4_card(0x1002, 0, "AMD Radeon RX 9070"));
+        assert!(!rdna4_card(0x1002, 0x744c, "AMD Radeon RX 7900 XTX"));
+        assert!(!rdna4_card(0x1002, 0x73ff, "AMD Radeon RX 6600"));
+        assert!(!rdna4_card(0x10de, 0x2c05, "NVIDIA GeForce RTX 5070 Ti"));
+    }
 
     const WORKER_CS: &str = r#"
 #define RS "UAV(u0)"

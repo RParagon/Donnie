@@ -106,6 +106,8 @@ const KEYED: &[&str] = &[
     "DONNIE_WIDE_UNIFORM",
     "DONNIE_LIGHT_ATLAS_WIDE",
     "DONNIE_LEGACY_MAD",
+    "DONNIE_SIZE_QUERIES_KEPT",
+    "DONNIE_VIEW_HEAP_BITS",
 ];
 
 /// What identifies a translation beside its container: the translator

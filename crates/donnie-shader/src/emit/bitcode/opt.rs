@@ -427,6 +427,14 @@ pub(super) enum Effect {
     Writes,
 }
 
+/// Se as consultas de tamanho (`dx.op.getDimensions`) nunca são juntadas umas às outras
+/// (`DONNIE_SIZE_QUERIES_KEPT=0`: são, como antes). Ver `Module::key`. Na lista `KEYED` do
+/// cache de shaders.
+fn keep_size_queries() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DONNIE_SIZE_QUERIES_KEPT").is_none_or(|v| v != "0"))
+}
+
 pub(super) fn effect(f: &Func) -> Effect {
     let name = f.name.strip_prefix("dx.op.").unwrap_or(&f.name);
     match f.attr {
@@ -1580,6 +1588,13 @@ impl Module {
             }
             Op::Select(c, t, f) => Key::Select(*c, *t, *f),
             Op::Extract(a, n) => Key::Extract(*a, *n),
+            // Uma consulta de tamanho fica onde a tradução a pôs: o compilador D3D12 da
+            // AMD (amdxc64 32.0.32029.2010, RDNA4) cai montando o pipeline de alguns
+            // programas de compute quando um `getDimensions` serve os usos de outro abaixo
+            // dele (29 dos `CS_RaytracingResolve` do jogo; RDNA2 monta de qualquer jeito).
+            // De eikkapine/jaxe a60ac13 (jaxe-shader/src/emit/bitcode/opt.rs), GPL-3.0.
+            // `DONNIE_SIZE_QUERIES_KEPT=0`: juntadas como as outras chamadas, como antes.
+            Op::Call(f, _) if keep_size_queries() && self.funcs[*f as usize].name == "dx.op.getDimensions" => return None,
             Op::Call(f, args) => Key::Call(*f, args.clone()),
             Op::Gep(ty, p, idx) => Key::Gep(*ty, *p, idx.clone()),
             Op::Load(p) => Key::Load(*p),
@@ -3118,6 +3133,27 @@ mod tests {
         assert_eq!(body(&m, then), 2);
         assert_eq!(body(&m, other), 2);
         assert_eq!(body(&m, join), 2);
+        m.write();
+    }
+
+    /// Duas consultas de tamanho iguais ficam as duas (o amdxc64 do RDNA4 cai quando uma serve
+    /// a outra, ver `keep_size_queries`); duas cargas puras iguais continuam juntadas.
+    #[test]
+    fn size_queries_are_not_merged() {
+        let Kit { mut m, b, pure, writes, .. } = kit();
+        let i32t = m.int(32);
+        let fty = m.func_ty(i32t, vec![i32t, i32t]);
+        let dims = m.function("dx.op.getDimensions", fty, Some(Attr::ReadOnly), false);
+        let (k72, k0) = (m.i32(72), m.i32(0));
+        let first = m.call(b, dims, vec![k72, k0]);
+        let second = m.call(b, dims, vec![k72, k0]);
+        let a = m.call(b, pure, vec![k72, k0]);
+        let again = m.call(b, pure, vec![k72, k0]);
+        m.call(b, writes, vec![first, second]);
+        m.call(b, writes, vec![a, again]);
+        m.terminate(b, Term::Ret);
+        m.optimise(REUSE);
+        assert_eq!(stores(&m, b), [[first, second], [a, a]]);
         m.write();
     }
 

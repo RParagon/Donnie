@@ -608,6 +608,12 @@ pub(crate) fn presented() {
     make::presented();
 }
 
+/// A placa é AMD RDNA4 (ver `make::RDNA4_LEAVE_OUT`).
+#[cfg(windows)]
+pub(crate) fn set_host_rdna4(on: bool) {
+    make::set_host_rdna4(on);
+}
+
 /// Host pipelines queued and not made yet.
 #[cfg(windows)]
 pub(crate) fn making() -> u64 {
