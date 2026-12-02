@@ -3540,7 +3540,8 @@ pub struct WorkingSet {
 }
 
 /// The title's memory limit (its budget less what it handed the system)
-/// and our process's commit as what it uses.
+/// and our process's commit as what it uses, held below the limit
+/// ([`title_used`]).
 fn title_memory() -> (usize, usize) {
     let mut counters = PROCESS_MEMORY_COUNTERS {
         cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
@@ -3550,7 +3551,37 @@ fn title_memory() -> (usize, usize) {
     unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
     let (gpu_optimal, standard) = donnie_gpu::console::current().title_memory();
     let limit = gpu_optimal + standard - TRANSFERRED.load(Ordering::Relaxed);
-    (limit, counters.PagefileUsage)
+    (limit, title_used(counters.PagefileUsage, limit, title_memory_process()))
+}
+
+/// `DONNIE_TITLE_MEMORY=process`: o título ouve o commit inteiro do processo,
+/// como até o Donnie 1.1.7. Sem ela, [`title_used`] segura a resposta em 85 %
+/// do limite. Lida uma vez.
+fn title_memory_process() -> bool {
+    static PROCESS: OnceLock<bool> = OnceLock::new();
+    *PROCESS.get_or_init(|| {
+        std::env::var("DONNIE_TITLE_MEMORY").is_ok_and(|v| v.trim().eq_ignore_ascii_case("process"))
+    })
+}
+
+/// O que o título ouve que usa: o commit do processo, mas nunca mais que 85 %
+/// do seu limite (salvo `DONNIE_TITLE_MEMORY=process`).
+///
+/// O commit do processo é quase todo nosso (cópias de memória do título,
+/// shaders traduzidos, o driver da placa: 30 a 70 GB numa sessão longa) e
+/// passa o limite de 13,8 GB do título em minutos. Aí o título lia 0
+/// disponível e carga 100, e parava no próprio breakpoint (0x80000003) com
+/// um minidump, em PCs de 96 GB como nos de 32. O que o título segura ele
+/// mesmo só se sabe varrendo a memória do processo, lento demais para rodar
+/// jogando; um console nunca se diz além do limite, então nós também não.
+/// Vem do Darner (trustno1-coder e contribuidores, tyr0nsur/Darner, commit
+/// 55722bd, GPL-3.0; issues #11 #37 #38 #63 #100 do Codeberg deles).
+fn title_used(process_commit: usize, limit: usize, process: bool) -> usize {
+    if process {
+        process_commit
+    } else {
+        process_commit.min(limit / 100 * 85)
+    }
 }
 
 /// `GlobalMemoryStatusEx`, with the physical memory the title's: its limit
@@ -3561,8 +3592,8 @@ fn title_memory() -> (usize, usize) {
 /// commit the PC has left). The host checks `dwLength` and fails as it does.
 /// What the console answers here is not known; this is
 /// what the console's own memory figures imply. "Used" is all our process
-/// has committed (see [`XMemGetWorkingSetStatistics`]), so in a long run
-/// nothing may read as available.
+/// has committed (see [`XMemGetWorkingSetStatistics`]), held to 85 % of the
+/// limit ([`title_used`]), so something always reads as available.
 pub extern "system" fn GlobalMemoryStatusEx(status: *mut MEMORYSTATUSEX) -> BOOL {
     // SAFETY: the title's structure, passed on as it gave it.
     if unsafe { windows_sys::Win32::System::SystemInformation::GlobalMemoryStatusEx(status) } == 0 {
@@ -3614,7 +3645,8 @@ pub extern "system" fn XMemGetWorkingSetStatistics(_which: u32, out: *mut Workin
     // 1,024th: "used" is all the process has committed, the layer's own
     // memory and the card's included (27 GB in run 60's gameplay against a
     // limit of 13.5 GB). A title that budgets its streaming from these two
-    // figures believes it is far over its limit.
+    // figures believed it was far over its limit, so [`title_used`] holds
+    // the figure to 85 % of the limit.
     // shortcut: the figure is not yet the title's own memory alone (its
     // heaps and the pages it mapped); count those if this line shows the
     // title asking.
@@ -4229,6 +4261,19 @@ mod tests {
         // More committed than the limit: nothing available, fully loaded.
         title_memory_status(&mut s, 10 << 30, 27 << 30);
         assert_eq!((s.ullAvailPhys, s.dwMemoryLoad), (0, 100));
+    }
+
+    #[test]
+    fn the_title_is_never_told_it_is_past_its_limit() {
+        let (limit, process) = (13_800usize << 20, 29_750usize << 20);
+        assert_eq!(title_used(process, limit, true), process, "DONNIE_TITLE_MEMORY=process: como antes");
+        assert_eq!(title_used(process, limit, false), limit / 100 * 85);
+        assert_eq!(title_used(1 << 30, limit, false), 1 << 30, "abaixo do limite: como está");
+        assert!(title_used(usize::MAX, limit, false) < limit);
+        // SAFETY: plain data; zero is a valid value.
+        let mut s: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        title_memory_status(&mut s, limit as u64, title_used(process, limit, false) as u64);
+        assert!(s.ullAvailPhys > 0 && s.dwMemoryLoad == 85, "sempre sobra algo");
     }
 
     #[test]
