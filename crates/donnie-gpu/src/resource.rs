@@ -1449,19 +1449,99 @@ pub(crate) fn read_from(layout: &donnie_formats::texture::Layout, first: u32) ->
     if layout.bytes_from(first) < layout.size { first } else { 0 }
 }
 
+/// A parte do orçamento de VRAM da placa em uso, em porcento (guardada por um
+/// décimo de segundo via [`crate::host::now_ms`]).
+#[cfg(windows)]
+fn video_memory_percent() -> u64 {
+    use std::sync::atomic::Ordering::Relaxed;
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tenth = crate::host::now_ms() / 100 + 1;
+    let last = LAST.load(Relaxed);
+    if last >> 8 == tenth {
+        return last & 0xff;
+    }
+    let pct = crate::host::host()
+        .and_then(|h| h.video_memory())
+        .and_then(|[budget, used, ..]| (budget > 0).then(|| ((u128::from(used) * 100) / u128::from(budget)).min(255) as u64))
+        .unwrap_or(0);
+    LAST.store((tenth << 8) | pct, Relaxed);
+    pct
+}
+
+/// Texturas cuja cópia no host começou sem os maiores níveis por causa do
+/// teto de [`over_cap`] (desde o início).
+#[cfg(windows)]
+pub(crate) static CAPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// O lado máximo, em texels, de uma textura 2D colocada que o título enche,
+/// pela VRAM em uso agora (0: sem teto). `DONNIE_TEXTURE_MAX=<N>` fixa o teto
+/// em N; `=0` desliga. Sem valor: sem teto até 95 % do orçamento de VRAM,
+/// 1024 de 95 a 98 %, 512 daí em diante, para a placa cheia mostrar uma textura
+/// mais borrada em vez de ir além de 100 % (a memória vai para a RAM pelo
+/// PCIe, travadas, e texturas novas ficam pretas ou falta memória). Os forks de
+/// origem usam 1024 sempre e baixam com a pressão; aqui só com a pressão, para
+/// não tirar nitidez de quem tem placa com folga.
+#[cfg(windows)]
+fn texture_cap() -> u64 {
+    static SET: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let set = *SET.get_or_init(|| std::env::var("DONNIE_TEXTURE_MAX").ok().and_then(|v| v.trim().parse::<u64>().ok()));
+    set.unwrap_or_else(|| cap_for_percent(video_memory_percent()))
+}
+
+/// O teto sem `DONNIE_TEXTURE_MAX`, pela parte do orçamento de VRAM em uso.
+#[cfg(any(windows, test))]
+fn cap_for_percent(percent: u64) -> u64 {
+    match percent {
+        0..95 => 0,
+        95..98 => 1024,
+        _ => 512,
+    }
+}
+
+/// Quantos dos maiores níveis pular para que nenhum lado passe de `max`
+/// (pelo menos um nível fica).
+#[cfg(any(windows, test))]
+fn levels_over(width: u64, height: u64, mip_levels: u32, max: u64) -> u32 {
+    if max == 0 {
+        return 0;
+    }
+    let mut skip = 0u32;
+    while (width >> skip) > max || (height >> skip) > max {
+        if skip + 1 >= mip_levels {
+            break;
+        }
+        skip += 1;
+    }
+    skip
+}
+
+/// Quantos dos maiores níveis de uma textura 2D colocada que o título enche
+/// a cópia no host deixa de fora pelo teto de [`texture_cap`]. Os níveis voltam
+/// quando a cópia é refeita sem pressão (a textura é liberada ociosa ou uma
+/// vista nova pede o nível: [`want_level`]). (Porte de eikkapine/jaxe
+/// resource.rs `over_cap` e Whiplash-AMD, depois de `VIctory-vitesse`
+/// 7ada43b6, GPL-3.0.)
+#[cfg(windows)]
+fn over_cap(desc: &ResourceDesc) -> u32 {
+    levels_over(desc.width, u64::from(desc.height), u32::from(desc.mip_levels), texture_cap())
+}
+
 /// The level a host copy begins at for views that start at `first`: one the
-/// host can have as a texture's level 0 ([`read_from`]; block-compressed
-/// formats in whole blocks).
+/// host can have as a texture's level 0 ([`read_from`], [`over_cap`];
+/// block-compressed formats in whole blocks).
 #[cfg(windows)]
 fn base_level(desc: &ResourceDesc, first: u32) -> u32 {
     const TEXTURE_2D: u32 = 3;
-    if first == 0
-        || !fills(desc)
+    if !fills(desc)
         || desc.dimension != TEXTURE_2D
         || desc.depth_or_array_size != 1
         || desc.mip_levels <= 1
         || desc.sample_count > 1
     {
+        return 0;
+    }
+    let first = first.max(over_cap(desc));
+    if first == 0 {
         return 0;
     }
     let Some(t) = texture_layout(desc).filter(|t| t.planes.len() == 1) else {
@@ -1940,8 +2020,17 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             let wanted = r.host.wanted.load(Relaxed);
             let viewed = crate::descriptor::host::first_viewed(r.data() as u64).unwrap_or(u32::MAX);
             let first = wanted.min(viewed);
-            if first != u32::MAX {
-                base = base_level(&r.desc, first);
+            // (Sem vista ainda: do nível 0, que o teto de VRAM pode subir.)
+            base = base_level(&r.desc, if first == u32::MAX { 0 } else { first });
+            if base > 0 && over_cap(&r.desc) > 0 {
+                let n = CAPPED.fetch_add(1, Relaxed) + 1;
+                if n == 1 || n.is_multiple_of(1000) {
+                    tracing::info!(
+                        so_far = n,
+                        vram_percent = video_memory_percent(),
+                        "card memory nearly full: host copies of large textures start below their largest levels (blurrier, not black; DONNIE_TEXTURE_MAX=0: off)"
+                    );
+                }
             }
         }
         let alias = (!fills(&r.desc)).then(|| (r.data() as usize, footprint(&r.desc).map_or(0, |f| f.size)));
@@ -5128,6 +5217,18 @@ pub(crate) fn test_buffer(width: u64) -> This {
 mod tests {
     use super::*;
     use crate::object::slot;
+
+    #[test]
+    fn the_texture_cap_comes_only_with_a_full_card_and_keeps_a_level() {
+        assert_eq!(cap_for_percent(80), 0);
+        assert_eq!(cap_for_percent(95), 1024);
+        assert_eq!(cap_for_percent(99), 512);
+        assert_eq!(cap_for_percent(255), 512);
+        assert_eq!(levels_over(4096, 4096, 13, 0), 0, "sem teto");
+        assert_eq!(levels_over(4096, 2048, 13, 1024), 2);
+        assert_eq!(levels_over(1024, 1024, 11, 1024), 0);
+        assert_eq!(levels_over(4096, 4096, 2, 512), 1, "o último nível fica");
+    }
 
     #[test]
     fn unregistering_page_pools_reclaims_their_records() {
