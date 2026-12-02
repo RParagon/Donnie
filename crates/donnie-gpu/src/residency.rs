@@ -6,6 +6,11 @@ use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORY
 const MIB: u64 = 1 << 20;
 const GIB: u64 = 1 << 30;
 static PRESSURED: AtomicBool = AtomicBool::new(false);
+/// A parte da memória do PC que a placa pode usar (o orçamento não local do
+/// DXGI, que o Windows limita a metade da RAM) está quase cheia: os níveis de
+/// [`shared_levels`]. (Porte de DoubleGhosty/cool_fox 821654f, GPL-3.0.)
+static SHARED_PRESSURED: AtomicBool = AtomicBool::new(false);
+static SHARED_CRITICAL: AtomicBool = AtomicBool::new(false);
 static HEADROOM: AtomicU64 = AtomicU64::new(u64::MAX);
 
 pub(crate) fn memory_status() -> Option<MEMORYSTATUSEX> {
@@ -358,6 +363,44 @@ fn scaled_default_with(small_ram: bool, found: Option<u64>, small: u64, large: u
     found.unwrap_or(if small_ram { small } else { large })
 }
 
+/// Pressão de memória do host pelo tamanho do próprio PC
+/// ([`next_pressure_relative`]) em vez dos 3/4 GB fixos para entrar e 5/6 GB
+/// para sair, sob os quais um PC de 32 GB fica a partida inteira (texturas
+/// seguradas a 64 MB por quadro, varreduras a cada 1,5 s) e dos quais um de
+/// 16 GB nunca sai; e sob ela o orçamento de texturas cai à metade em vez de
+/// um degrau fixo de 64 MB ([`prefetch_limit`]). `DONNIE_PRESSURE_RELATIVE=1`
+/// liga, `=0` desliga; sem valor, liga com mais de 16,5 GB de RAM, como faz o
+/// launcher de onde veio (num PC de 16 GB a regra antiga fica: não foi medida
+/// ali). Lido uma vez. (Porte de readmet3xt-lab/foxhound, residency.rs e
+/// launcher/Launcher.cs, GPL-3.0.)
+pub(crate) fn pressure_relative() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = match std::env::var("DONNIE_PRESSURE_RELATIVE").ok().as_deref().map(str::trim) {
+            Some("1") => true,
+            Some("0") => false,
+            _ => total_ram().is_some_and(|ram| ram > 16 * GIB + 512 * MIB),
+        };
+        tracing::info!(on, "host memory pressure by the PC's own size (DONNIE_PRESSURE_RELATIVE=0/1)");
+        on
+    })
+}
+
+/// A regra de [`pressure_relative`]. Primeiro o commit (o que falha: uploads
+/// recusados no limite de commit): entra com folga de max(3 GB, 8 % do limite
+/// de commit) ou menos, sai com 1,5 vez isso. Depois a memória física, pela RAM
+/// do PC (o arquivo de paginação cuida do resto): entra com 6 % dela livre ou
+/// menos, sai com 10 %. Qualquer um entra; os dois precisam limpar para sair.
+fn next_pressure_relative(was: bool, physical: u64, commit: u64, total_physical: u64, commit_limit: u64) -> bool {
+    let commit_line = (3 * GIB).max(commit_limit / 100 * 8);
+    let (physical_in, physical_out) = (total_physical / 100 * 6, total_physical / 10);
+    if was {
+        commit < commit_line / 2 * 3 || physical < physical_out
+    } else {
+        commit <= commit_line || physical <= physical_in
+    }
+}
+
 fn next_pressure(was: bool, physical: u64, commit: u64) -> bool {
     if was {
         physical < 5 * GIB || commit < 6 * GIB
@@ -368,11 +411,18 @@ fn next_pressure(was: bool, physical: u64, commit: u64) -> bool {
 
 /// Called by the once-per-second submission sweep. A failed sample keeps the last good state.
 pub(crate) fn refresh() {
+    refresh_shared();
     let Some(status) = memory_status() else { return };
     let (physical, commit) = (status.ullAvailPhys, available_commit(&status));
     HEADROOM.store(physical.min(commit), Ordering::Relaxed);
-    let was = pressured();
-    let pressure = next_pressure(was, physical, commit);
+    // Só a pressão de RAM e commit: [`pressured`] soma a da memória
+    // compartilhada, que tem a sua própria histerese.
+    let was = PRESSURED.load(Ordering::Relaxed);
+    let pressure = if pressure_relative() {
+        next_pressure_relative(was, physical, commit, status.ullTotalPhys, status.ullTotalPageFile)
+    } else {
+        next_pressure(was, physical, commit)
+    };
     if pressure != was {
         PRESSURED.store(pressure, Ordering::Relaxed);
         if pressure {
@@ -404,7 +454,58 @@ pub(crate) fn physical_free() -> u64 {
 }
 
 pub(crate) fn pressured() -> bool {
-    PRESSURED.load(Ordering::Relaxed)
+    PRESSURED.load(Ordering::Relaxed) || SHARED_PRESSURED.load(Ordering::Relaxed)
+}
+
+/// Se o uso da memória compartilhada pede pressão, e o nível crítico, pelo
+/// uso e pelo orçamento (`was`: a pressão estava ligada). Liga em 85 % do
+/// orçamento, desliga abaixo de 75 %; crítico a partir de 95 %.
+///
+/// Todo buffer que a CPU mapeia e a placa lê (upload, compartilhado, leitura
+/// de volta) conta contra esse orçamento, não contra a RAM livre: num PC de 16
+/// ou 24 GB ele acabava com gigabytes de RAM ainda livres, e dali em diante
+/// todo buffer desses era recusado, até de 256 bytes, até uma lista de comandos
+/// do host não conseguir fechar (0x8007000E). Até aqui o Donnie lia esse número
+/// (`video_memory_groups`) só para o log; agora a varredura de cada segundo o
+/// usa, e as sobras, o staging e a busca antecipada de texturas encolhem antes
+/// do teto. (Porte de DoubleGhosty/cool_fox 821654f, GPL-3.0.)
+fn shared_levels(was: bool, usage: u64, budget: u64) -> (bool, bool) {
+    if budget == 0 {
+        return (false, false);
+    }
+    let percent = u128::from(usage) * 100 / u128::from(budget);
+    let pressure = if was { percent >= 75 } else { percent >= 85 };
+    (pressure, percent >= 95)
+}
+
+/// Amostra o uso da memória compartilhada (uma vez por segundo, por
+/// [`refresh`]). `DONNIE_SHARED_PRESSURE=0`: não olha, como antes.
+fn refresh_shared() {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("DONNIE_SHARED_PRESSURE").is_none_or(|v| v != "0")) {
+        return;
+    }
+    let Some([_, [budget, usage, ..]]) = crate::host::host().and_then(|h| h.video_memory_groups()) else {
+        return;
+    };
+    let was = SHARED_PRESSURED.load(Ordering::Relaxed);
+    let (pressure, critical) = shared_levels(was, usage, budget);
+    SHARED_CRITICAL.store(critical, Ordering::Relaxed);
+    if pressure != was {
+        SHARED_PRESSURED.store(pressure, Ordering::Relaxed);
+        if pressure {
+            tracing::warn!(
+                frame = crate::frame::current(),
+                shared_used_mib = usage >> 20,
+                shared_budget_mib = budget >> 20,
+                buffer_mirror_span_mib = crate::shadow::live_span_bytes() >> 20,
+                texture_staging_mib = crate::texture::live_staging_bytes() >> 20,
+                "the card's share of the PC's memory is nearly used: limiting texture prefetch and idle upload storage (DONNIE_SHARED_PRESSURE=0: off)"
+            );
+        } else {
+            tracing::info!(shared_used_mib = usage >> 20, shared_budget_mib = budget >> 20, "shared memory pressure cleared");
+        }
+    }
 }
 
 /// How long host copies of placed textures whose title memory is no longer
@@ -452,14 +553,24 @@ fn host_texture_idle_for(head: u64, total: u64) -> Option<u64> {
 /// just failed with `E_OUTOFMEMORY`, requiring emergency throttling.
 pub(crate) fn critical_commit() -> bool {
     let now = crate::host::coarse_ms();
-    now < RETRY_UPLOAD_AT.load(Ordering::Relaxed) || sample_commit(now) < 1536 * MIB
+    now < RETRY_UPLOAD_AT.load(Ordering::Relaxed)
+        || SHARED_CRITICAL.load(Ordering::Relaxed)
+        || sample_commit(now) < 1536 * MIB
 }
 
 /// A soft per-frame admission limit. A single texture can cross it. The
 /// queue retains unserved slots so they can be retried on later frames.
 pub(crate) fn prefetch_limit(bytes: u64, pressure: bool, critical: bool, limited: bool, staging: u64) -> u64 {
+    prefetch_limit_with(pressure_relative(), bytes, pressure, critical, limited, staging)
+}
+
+/// [`prefetch_limit`] com a regra relativa como parâmetro, para os testes.
+fn prefetch_limit_with(relative: bool, bytes: u64, pressure: bool, critical: bool, limited: bool, staging: u64) -> u64 {
     if critical {
         bytes.min(16 << 20)
+    } else if pressure && relative && !(limited && staging >= GIB) {
+        // (Em degraus: metade do orçamento, não um penhasco.)
+        bytes / 2
     } else if pressure || (limited && staging >= GIB) {
         bytes.min(64 << 20)
     } else {
@@ -480,6 +591,17 @@ mod tests {
         let f = parse_pagefile(r"C:\pagefile.sys 16384 49152", "C:").unwrap();
         assert_eq!((f.root.as_str(), f.max_mb), (r"C:\", Some(49152)));
         assert!(parse_pagefile("", "C:").is_none());
+    }
+
+    #[test]
+    fn shared_memory_pressure_has_a_gap_and_a_critical_level() {
+        let budget = 12 * GIB;
+        assert_eq!(shared_levels(false, budget / 100 * 80, budget), (false, false));
+        assert_eq!(shared_levels(false, budget / 100 * 86, budget), (true, false));
+        assert_eq!(shared_levels(true, budget / 100 * 80, budget), (true, false));
+        assert_eq!(shared_levels(true, budget / 100 * 70, budget), (false, false));
+        assert_eq!(shared_levels(false, budget / 100 * 96, budget), (true, true));
+        assert_eq!(shared_levels(false, 5, 0), (false, false));
     }
 
     #[test]
@@ -504,6 +626,30 @@ mod tests {
         assert!(!small_budget(0), "no answer is not a small budget");
     }
 
+    /// A regra relativa: um PC de 32 GB com 2,5 GB livres e 26 GB de commit
+    /// sobrando de 64 GB não está sob pressão; um de 16 GB entra quando o commit
+    /// ou a memória física acabam pelos seus próprios tamanhos, e só sai quando
+    /// os dois limpam.
+    #[test]
+    fn relative_pressure_goes_by_the_pcs_own_sizes() {
+        let r = next_pressure_relative;
+        // 32 GB de RAM, limite de commit 64 GB: linha de commit max(3, 5,1) = 5,1 GB; física 1,9 / 3,2 GB.
+        assert!(!r(false, 2560 * MIB, 26 * GIB, 32 * GIB, 64 * GIB));
+        assert!(r(false, 1800 * MIB, 26 * GIB, 32 * GIB, 64 * GIB), "menos de 6 % da RAM livre");
+        assert!(r(false, 8 * GIB, 5 * GIB, 32 * GIB, 64 * GIB), "commit na linha");
+        assert!(r(true, 3 * GIB, 26 * GIB, 32 * GIB, 64 * GIB), "física ainda não voltou a 10 %");
+        assert!(!r(true, 4 * GIB, 26 * GIB, 32 * GIB, 64 * GIB), "os dois limpos");
+        assert!(r(true, 8 * GIB, 7 * GIB, 32 * GIB, 64 * GIB), "commit ainda abaixo de 1,5 vez a linha");
+        // 16 GB de RAM, limite de commit 32 GB: linha de commit 3 GB; física 0,96 / 1,6 GB.
+        assert!(!r(false, 1200 * MIB, 10 * GIB, 16 * GIB, 32 * GIB));
+        assert!(r(false, 900 * MIB, 10 * GIB, 16 * GIB, 32 * GIB));
+        assert!(r(false, 4 * GIB, 3 * GIB, 16 * GIB, 32 * GIB));
+        // Corte em degraus.
+        assert_eq!(prefetch_limit_with(true, 192 << 20, true, false, false, 0), 96 << 20);
+        assert_eq!(prefetch_limit_with(true, 192 << 20, true, true, false, 0), 16 << 20);
+        assert_eq!(prefetch_limit_with(true, 512 << 20, true, false, true, GIB), 64 << 20);
+    }
+
     #[test]
     fn either_constraint_enters_pressure_and_both_must_recover() {
         assert!(next_pressure(false, 12 * GIB, 4 * GIB));
@@ -516,14 +662,14 @@ mod tests {
 
     #[test]
     fn prefetch_respects_existing_budgets_and_resumes_after_recovery() {
-        assert_eq!(prefetch_limit(512 << 20, false, false, true, GIB), 64 << 20);
-        assert_eq!(prefetch_limit(512 << 20, false, false, true, GIB - 1), 512 << 20);
-        assert_eq!(prefetch_limit(512 << 20, false, false, false, 2 * GIB), 512 << 20);
-        assert_eq!(prefetch_limit(0, true, true, false, 0), 0);
-        assert_eq!(prefetch_limit(8 << 20, true, true, false, 0), 8 << 20);
-        assert_eq!(prefetch_limit(512 << 20, true, false, false, 0), 64 << 20);
-        assert_eq!(prefetch_limit(512 << 20, true, true, false, 0), 16 << 20);
-        assert_eq!(prefetch_limit(192 << 20, false, false, false, 0), 192 << 20);
+        assert_eq!(prefetch_limit_with(false, 512 << 20, false, false, true, GIB), 64 << 20);
+        assert_eq!(prefetch_limit_with(false, 512 << 20, false, false, true, GIB - 1), 512 << 20);
+        assert_eq!(prefetch_limit_with(false, 512 << 20, false, false, false, 2 * GIB), 512 << 20);
+        assert_eq!(prefetch_limit_with(false, 0, true, true, false, 0), 0);
+        assert_eq!(prefetch_limit_with(false, 8 << 20, true, true, false, 0), 8 << 20);
+        assert_eq!(prefetch_limit_with(false, 512 << 20, true, false, false, 0), 64 << 20);
+        assert_eq!(prefetch_limit_with(false, 512 << 20, true, true, false, 0), 16 << 20);
+        assert_eq!(prefetch_limit_with(false, 192 << 20, false, false, false, 0), 192 << 20);
     }
 
     #[test]

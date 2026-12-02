@@ -4378,6 +4378,43 @@ impl State {
                         // while hundreds of MiB were still under the hard
                         // ceiling. The window bounds the total per 5 s.
                         && first_upload_reserve(reserve, memory, reserve);
+                    // Ou, numa primeira cópia, feita sem o maior nível ou os
+                    // dois maiores: um quarto ou um dezesseis avos dos bytes,
+                    // borrada em vez de preta até a placa ter espaço
+                    // (`DONNIE_PRESSURE_LEVELS`; `resource::want_level` devolve
+                    // os níveis). No máximo 48 MiB dessas cópias por quadro.
+                    // (Porte de eikkapine/jaxe draw.rs, upstream 873d00c,
+                    // GPL-3.0.)
+                    let reduced = !first_upload && visible && {
+                        const TEXTURE_2D_VIEW: u32 = 4;
+                        let levels = crate::resource::pressure_levels();
+                        match &held {
+                            Some(View::Placed(false, resource, desc))
+                                if levels > 0 && resource[0] != 1 && desc[1] == TEXTURE_2D_VIEW && crate::resource::held_only() =>
+                            {
+                                static REDUCED: std::sync::Mutex<(u64, u64)> = std::sync::Mutex::new((u64::MAX, 0));
+                                let bytes = (placed_len >> (2 * levels)).max(1);
+                                let address = u64::from(desc[10]) | u64::from(desc[11]) << 32;
+                                let mut s = REDUCED.lock().unwrap_or_else(|e| e.into_inner());
+                                if s.0 != frame {
+                                    *s = (frame, 0);
+                                }
+                                let ok = s.1 + bytes <= 48 << 20
+                                    && rest(6, || {
+                                        crate::resource::texture_at(address, resource)
+                                            .is_some_and(|t| crate::resource::made_copy(t).is_none())
+                                    });
+                                if ok {
+                                    s.1 += bytes;
+                                    crate::resource::reduce_levels(address, resource, levels);
+                                }
+                                ok
+                            }
+                            _ => false,
+                        }
+                    };
+                    // (Pede a amostra de espaço de novo depois dela, como uma primeira cópia.)
+                    first_upload |= reduced;
                     if !first_upload {
                         refused += 1;
                         outcome(slot_outcome::HELD);
@@ -4394,8 +4431,8 @@ impl State {
                         }
                         continue;
                     }
-                    let n = HEAP_TEXTURES_FIRST_FULL.fetch_add(1, Ordering::Relaxed) + 1;
-                    if n == 1 || n.is_multiple_of(250) {
+                    let n = HEAP_TEXTURES_FIRST_FULL.fetch_add(u64::from(!reduced), Ordering::Relaxed) + 1;
+                    if !reduced && (n == 1 || n.is_multiple_of(250)) {
                         tracing::info!(
                             so_far = n,
                             slot = index,

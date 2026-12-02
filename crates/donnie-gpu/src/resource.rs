@@ -1402,6 +1402,9 @@ struct Hosted {
     /// The lowest level a view asked for since it had no host copy
     /// ([`want_level`]; `u32::MAX`: none said).
     wanted: std::sync::atomic::AtomicU32,
+    /// Quantos dos maiores níveis a próxima cópia no host deixa de fora por
+    /// falta de espaço na placa ([`reduce_levels`]; 0: nenhum).
+    reduced: std::sync::atomic::AtomicU32,
     /// The next host copy takes the place of one with fewer levels.
     grown: std::sync::atomic::AtomicBool,
     /// When [`slot_evict`] last let its host copy go with its slots
@@ -1450,19 +1453,99 @@ pub(crate) fn read_from(layout: &donnie_formats::texture::Layout, first: u32) ->
     if layout.bytes_from(first) < layout.size { first } else { 0 }
 }
 
+/// A parte do orçamento de VRAM da placa em uso, em porcento (guardada por um
+/// décimo de segundo via [`crate::host::now_ms`]).
+#[cfg(windows)]
+fn video_memory_percent() -> u64 {
+    use std::sync::atomic::Ordering::Relaxed;
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tenth = crate::host::now_ms() / 100 + 1;
+    let last = LAST.load(Relaxed);
+    if last >> 8 == tenth {
+        return last & 0xff;
+    }
+    let pct = crate::host::host()
+        .and_then(|h| h.video_memory())
+        .and_then(|[budget, used, ..]| (budget > 0).then(|| ((u128::from(used) * 100) / u128::from(budget)).min(255) as u64))
+        .unwrap_or(0);
+    LAST.store((tenth << 8) | pct, Relaxed);
+    pct
+}
+
+/// Texturas cuja cópia no host começou sem os maiores níveis por causa do
+/// teto de [`over_cap`] (desde o início).
+#[cfg(windows)]
+pub(crate) static CAPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// O lado máximo, em texels, de uma textura 2D colocada que o título enche,
+/// pela VRAM em uso agora (0: sem teto). `DONNIE_TEXTURE_MAX=<N>` fixa o teto
+/// em N; `=0` desliga. Sem valor: sem teto até 95 % do orçamento de VRAM,
+/// 1024 de 95 a 98 %, 512 daí em diante, para a placa cheia mostrar uma textura
+/// mais borrada em vez de ir além de 100 % (a memória vai para a RAM pelo
+/// PCIe, travadas, e texturas novas ficam pretas ou falta memória). Os forks de
+/// origem usam 1024 sempre e baixam com a pressão; aqui só com a pressão, para
+/// não tirar nitidez de quem tem placa com folga.
+#[cfg(windows)]
+fn texture_cap() -> u64 {
+    static SET: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let set = *SET.get_or_init(|| std::env::var("DONNIE_TEXTURE_MAX").ok().and_then(|v| v.trim().parse::<u64>().ok()));
+    set.unwrap_or_else(|| cap_for_percent(video_memory_percent()))
+}
+
+/// O teto sem `DONNIE_TEXTURE_MAX`, pela parte do orçamento de VRAM em uso.
+#[cfg(any(windows, test))]
+fn cap_for_percent(percent: u64) -> u64 {
+    match percent {
+        0..95 => 0,
+        95..98 => 1024,
+        _ => 512,
+    }
+}
+
+/// Quantos dos maiores níveis pular para que nenhum lado passe de `max`
+/// (pelo menos um nível fica).
+#[cfg(any(windows, test))]
+fn levels_over(width: u64, height: u64, mip_levels: u32, max: u64) -> u32 {
+    if max == 0 {
+        return 0;
+    }
+    let mut skip = 0u32;
+    while (width >> skip) > max || (height >> skip) > max {
+        if skip + 1 >= mip_levels {
+            break;
+        }
+        skip += 1;
+    }
+    skip
+}
+
+/// Quantos dos maiores níveis de uma textura 2D colocada que o título enche
+/// a cópia no host deixa de fora pelo teto de [`texture_cap`]. Os níveis voltam
+/// quando a cópia é refeita sem pressão (a textura é liberada ociosa ou uma
+/// vista nova pede o nível: [`want_level`]). (Porte de eikkapine/jaxe
+/// resource.rs `over_cap` e Whiplash-AMD, depois de `VIctory-vitesse`
+/// 7ada43b6, GPL-3.0.)
+#[cfg(windows)]
+fn over_cap(desc: &ResourceDesc) -> u32 {
+    levels_over(desc.width, u64::from(desc.height), u32::from(desc.mip_levels), texture_cap())
+}
+
 /// The level a host copy begins at for views that start at `first`: one the
-/// host can have as a texture's level 0 ([`read_from`]; block-compressed
-/// formats in whole blocks).
+/// host can have as a texture's level 0 ([`read_from`], [`over_cap`];
+/// block-compressed formats in whole blocks).
 #[cfg(windows)]
 fn base_level(desc: &ResourceDesc, first: u32) -> u32 {
     const TEXTURE_2D: u32 = 3;
-    if first == 0
-        || !fills(desc)
+    if !fills(desc)
         || desc.dimension != TEXTURE_2D
         || desc.depth_or_array_size != 1
         || desc.mip_levels <= 1
         || desc.sample_count > 1
     {
+        return 0;
+    }
+    let first = first.max(over_cap(desc));
+    if first == 0 {
         return 0;
     }
     let Some(t) = texture_layout(desc).filter(|t| t.planes.len() == 1) else {
@@ -1540,6 +1623,17 @@ pub(crate) fn want_level(this: This, first: u32) {
     };
     if host.base == 0 || host.base <= base_level(&r.desc, first) {
         return;
+    }
+    // Uma cópia feita sem os maiores níveis por falta de espaço
+    // ([`reduce_levels`]) só os recebe de volta quando a placa tem espaço:
+    // até lá fica borrada em vez de voltar a esperar (preta).
+    if r.host.reduced.load(Relaxed) > 0 {
+        if !LAST_ROOM.load(Relaxed) {
+            REDUCED_COUNTS[2].fetch_add(1, Relaxed);
+            return;
+        }
+        r.host.reduced.store(0, Relaxed);
+        REDUCED_COUNTS[1].fetch_add(1, Relaxed);
     }
     // One the host GPU wrote holds what title memory does not: made again
     // from title memory it lost it (a baked make-up copied into such a
@@ -1980,8 +2074,18 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             let wanted = r.host.wanted.load(Relaxed);
             let viewed = crate::descriptor::host::first_viewed(r.data() as u64).unwrap_or(u32::MAX);
             let first = wanted.min(viewed);
-            if first != u32::MAX {
-                base = base_level(&r.desc, first);
+            // (Sem vista ainda: do nível 0, que o teto de VRAM pode subir.)
+            let first = if first == u32::MAX { 0 } else { first };
+            base = base_level(&r.desc, first.saturating_add(r.host.reduced.load(Relaxed)));
+            if base > 0 && over_cap(&r.desc) > 0 {
+                let n = CAPPED.fetch_add(1, Relaxed) + 1;
+                if n == 1 || n.is_multiple_of(1000) {
+                    tracing::info!(
+                        so_far = n,
+                        vram_percent = video_memory_percent(),
+                        "card memory nearly full: host copies of large textures start below their largest levels (blurrier, not black; DONNIE_TEXTURE_MAX=0: off)"
+                    );
+                }
             }
         }
         let alias = (!fills(&r.desc)).then(|| (r.data() as usize, footprint(&r.desc).map_or(0, |f| f.size)));
@@ -2109,6 +2213,54 @@ pub(crate) fn object_texture_bytes(this: This) -> Option<u64> {
 /// which ended runs 20 and 24.
 #[cfg(windows)]
 pub(crate) fn room(memory: Option<[u64; 4]>) -> bool {
+    let room = room_now(memory);
+    // (Para as cópias feitas sem os maiores níveis: [`want_level`].)
+    LAST_ROOM.store(room, std::sync::atomic::Ordering::Relaxed);
+    room
+}
+
+/// Quantos dos maiores níveis de uma textura a primeira cópia pode deixar de
+/// fora quando a placa não tem espaço para ela inteira (`DONNIE_PRESSURE_LEVELS`,
+/// 2 por padrão, de 0 a 4; 0: nenhum, espera preta como antes). Borrada em vez
+/// de preta; os níveis voltam quando a placa tem espaço ([`want_level`]).
+/// (Porte de eikkapine/jaxe resource.rs `pressure_levels`, que vem do PR
+/// #1759 do upstream, 873d00c; GPL-3.0.)
+#[cfg(windows)]
+pub(crate) fn pressure_levels() -> u32 {
+    static LEVELS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *LEVELS.get_or_init(|| {
+        std::env::var("DONNIE_PRESSURE_LEVELS").ok().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(2).min(4)
+    })
+}
+
+/// Se a placa tinha espaço para texturas novas na última pergunta ([`room`]).
+#[cfg(windows)]
+static LAST_ROOM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Desde o início: primeiras cópias feitas sem os maiores níveis, cópias que
+/// os receberam de volta com espaço, pedidos de níveis ainda sem espaço.
+#[cfg(windows)]
+pub(crate) static REDUCED_COUNTS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// A textura colocada em `address` com a descrição `desc` vai ser feita sem
+/// os seus `levels` maiores níveis (a placa não tem espaço para ela inteira).
+#[cfg(windows)]
+pub(crate) fn reduce_levels(address: u64, desc: &[u32; 14], levels: u32) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let Some(this) = texture_at(address, desc) else { return };
+    resource(this).host.reduced.store(levels, Relaxed);
+    let n = REDUCED_COUNTS[0].fetch_add(1, Relaxed) + 1;
+    if n == 1 || n.is_multiple_of(500) {
+        tracing::info!(
+            so_far = n,
+            levels,
+            "no room on the card: a first host texture is made without its largest levels (blurry until there is room; DONNIE_PRESSURE_LEVELS=0: off)"
+        );
+    }
+}
+
+#[cfg(windows)]
+fn room_now(memory: Option<[u64; 4]>) -> bool {
     use std::sync::atomic::Ordering::Relaxed;
     const WITHOUT_BUDGET: u64 = 4 << 30;
     let limit = texture_budget_limit();
@@ -4438,6 +4590,7 @@ fn hand_out_resource(
             gone: std::sync::atomic::AtomicBool::new(false),
             placed: std::sync::atomic::AtomicBool::new(false),
             wanted: std::sync::atomic::AtomicU32::new(u32::MAX),
+            reduced: std::sync::atomic::AtomicU32::new(0),
             grown: std::sync::atomic::AtomicBool::new(false),
             slot_evicted: std::sync::atomic::AtomicU64::new(0),
             slot_returned: std::sync::atomic::AtomicU64::new(0),
@@ -5176,6 +5329,18 @@ pub(crate) fn test_buffer(width: u64) -> This {
 mod tests {
     use super::*;
     use crate::object::slot;
+
+    #[test]
+    fn the_texture_cap_comes_only_with_a_full_card_and_keeps_a_level() {
+        assert_eq!(cap_for_percent(80), 0);
+        assert_eq!(cap_for_percent(95), 1024);
+        assert_eq!(cap_for_percent(99), 512);
+        assert_eq!(cap_for_percent(255), 512);
+        assert_eq!(levels_over(4096, 4096, 13, 0), 0, "sem teto");
+        assert_eq!(levels_over(4096, 2048, 13, 1024), 2);
+        assert_eq!(levels_over(1024, 1024, 11, 1024), 0);
+        assert_eq!(levels_over(4096, 4096, 2, 512), 1, "o último nível fica");
+    }
 
     #[test]
     fn unregistering_page_pools_reclaims_their_records() {

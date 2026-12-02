@@ -1265,6 +1265,119 @@ fn vram_budget_cap() -> Option<u64> {
     })
 }
 
+/// O que de um `budget` (bytes) da memória da placa fica livre enquanto a
+/// geração de quadros está planejada e nenhum limite foi dado
+/// (`DONNIE_VRAM_BUDGET_MB`): um dezesseis avos, de 256 a 512 MB
+/// (`DONNIE_FRAMEGEN_RESERVE_MB=<n>` diz outro; 0: nenhum). A geração de quadros
+/// faz as suas texturas no primeiro present e o sistema baixa o orçamento
+/// então (de 15.209 para 13.691 MB numa placa de 16 GB); planejado até o
+/// orçamento inteiro, a placa enchia de 20 a 30 minutos depois, o DLSS dizia
+/// "out of VRAM" em toda escala e nenhum quadro gerado aparecia. Pequeno de
+/// propósito: um oitavo tirava espaço demais da fila de texturas. O que uma
+/// sessão longa precisa além disso sai do orçamento quando o DLSS fica sem
+/// memória ([`dlss_out_of_memory`]). (Porte de readmet3xt-lab/foxhound
+/// host.rs `framegen_reserve`, GPL-3.0.)
+fn framegen_reserve(budget: u64) -> u64 {
+    static ASKED: OnceLock<Option<u64>> = OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        let mb = std::env::var("DONNIE_FRAMEGEN_RESERVE_MB").ok()?.trim().parse::<u64>().ok()?;
+        tracing::info!(mb, "the card's memory left free for frame generation (DONNIE_FRAMEGEN_RESERVE_MB)");
+        Some(mb << 20)
+    });
+    if !crate::streamline::framegen_planned() {
+        return 0;
+    }
+    let reserve = asked.unwrap_or_else(|| framegen_reserve_of(budget));
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if reserve != 0 && !SAID.swap(true, Ordering::Relaxed) {
+        tracing::info!(
+            "frame generation is on: {} MB of the card's {} MB budget are left free for it (DONNIE_FRAMEGEN_RESERVE_MB=0: none; DONNIE_VRAM_BUDGET_MB sets the budget itself)",
+            reserve >> 20,
+            budget >> 20
+        );
+    }
+    // (Nunca mais da metade: um orçamento pequeno ainda planeja com algo.)
+    reserve.min(budget / 2)
+}
+
+/// A regra de [`framegen_reserve`] para um `budget` em bytes.
+fn framegen_reserve_of(budget: u64) -> u64 {
+    (budget / 16).clamp(256 << 20, 512 << 20)
+}
+
+/// Bytes tirados do orçamento da memória da placa desde que o DLSS ficou sem
+/// ela ([`dlss_out_of_memory`]).
+static DLSS_SHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Um degrau de [`DLSS_SHED`], e o máximo a que chega.
+const DLSS_SHED_STEP: u64 = 512 << 20;
+const DLSS_SHED_MOST: u64 = 2048 << 20;
+
+/// O DLSS respondeu "out of VRAM" numa sequência de escalas
+/// (`crate::streamline` conta): o orçamento fica um degrau mais baixo dali em
+/// diante, até 2.048 MB a menos, para a linha da fila de texturas descer e
+/// texturas saírem da placa até o DLSS ter a sua memória de novo
+/// (`DONNIE_DLSS_SHED=0`: as falhas só vão para o log, como antes). Sessões em
+/// placas de 8 a 16 GB chegavam a isso de 20 a 30 minutos depois e ficavam
+/// nisso, toda escala falhando. (Porte de readmet3xt-lab/foxhound host.rs
+/// `dlss_out_of_memory`, GPL-3.0.)
+pub(crate) fn dlss_out_of_memory() {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("DONNIE_DLSS_SHED").is_none_or(|v| v != "0")) {
+        return;
+    }
+    DLSS_FINE.store(0, Ordering::Relaxed);
+    match DLSS_SHED.fetch_update(Ordering::Relaxed, Ordering::Relaxed, dlss_shed_next) {
+        Ok(was) => tracing::warn!(
+            "DLSS is out of the card's memory: the budget is taken {} MB lower from now on (DONNIE_DLSS_SHED=0: not)",
+            (was + DLSS_SHED_STEP) >> 20
+        ),
+        Err(_) => {
+            static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !SAID.swap(true, Ordering::Relaxed) {
+                tracing::warn!(
+                    "DLSS is still out of the card's memory with the budget {} MB lower: no further step; a lower VRAM limit, DLSS mode or resolution is needed",
+                    DLSS_SHED_MOST >> 20
+                );
+            }
+        }
+    }
+}
+
+/// [`DLSS_SHED`] depois de mais um degrau; `None` no máximo.
+fn dlss_shed_next(shed: u64) -> Option<u64> {
+    (shed < DLSS_SHED_MOST).then_some(shed + DLSS_SHED_STEP)
+}
+
+/// Escalas seguidas que o DLSS fez sem ficar sem memória, enquanto parte do
+/// orçamento está tirada ([`DLSS_SHED`]).
+static DLSS_FINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Tantas escalas seguidas sem "out of VRAM" (cerca de um minuto a 30 por
+/// segundo) devolvem um degrau de [`DLSS_SHED`].
+const DLSS_GIVE_BACK_AFTER: u64 = 1800;
+
+/// O DLSS fez uma escala: depois de [`DLSS_GIVE_BACK_AFTER`] seguidas com parte
+/// do orçamento tirada, um degrau volta. Tirado para sempre, quatro segundos
+/// de falhas (um surto enquanto uma cena carrega) deixavam a placa 2.048 MB
+/// mais curta pelo resto da sessão, e as texturas com ela.
+pub(crate) fn dlss_memory_fine() {
+    if DLSS_SHED.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    if DLSS_FINE.fetch_add(1, Ordering::Relaxed) + 1 < DLSS_GIVE_BACK_AFTER {
+        return;
+    }
+    DLSS_FINE.store(0, Ordering::Relaxed);
+    if let Ok(was) = DLSS_SHED.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |s| s.checked_sub(DLSS_SHED_STEP)) {
+        tracing::info!(
+            "DLSS has had its memory for {DLSS_GIVE_BACK_AFTER} upscalings: {} MB of the budget given back, {} MB still taken off",
+            DLSS_SHED_STEP >> 20,
+            (was - DLSS_SHED_STEP) >> 20
+        );
+    }
+}
+
 /// The host if it has been made (never makes it).
 pub(crate) fn host_made() -> Option<&'static Host> {
     HOST.get().and_then(|h| h.as_ref())
@@ -1568,6 +1681,19 @@ pub(crate) fn warp_adapter() -> windows::core::Result<IDXGIAdapter> {
 
 #[cfg(test)]
 mod tests {
+    /// A reserva da geração de quadros fica entre 256 e 512 MB; o DLSS tira o
+    /// orçamento em degraus de 512 MB até 2.048 MB.
+    #[test]
+    fn framegen_reserve_and_dlss_steps_stay_in_their_bounds() {
+        let mb = |n: u64| n << 20;
+        assert_eq!(super::framegen_reserve_of(mb(3000)), mb(256));
+        assert_eq!(super::framegen_reserve_of(mb(5600)), mb(350));
+        assert_eq!(super::framegen_reserve_of(mb(11_013)), mb(512));
+        assert_eq!(super::dlss_shed_next(0), Some(mb(512)));
+        assert_eq!(super::dlss_shed_next(mb(1536)), Some(mb(2048)));
+        assert_eq!(super::dlss_shed_next(mb(2048)), None);
+    }
+
     /// A failed call waits a second; a success clears the wait.
     #[test]
     fn swap_chain_failures_retry_once_per_second_and_success_clears_the_wait() {
@@ -8510,6 +8636,50 @@ impl Host {
         self.send_late(lists, order, parts);
     }
 
+    /// Se a memória compartilhada da placa (NON_LOCAL, o pedaço da RAM que o
+    /// Windows dá a ela: metade) passou de `DONNIE_SEGMENT_TIGHT` porcento do
+    /// orçamento (92 por padrão, sai 10 pontos abaixo, olhada no máximo a cada
+    /// 100 ms; 0 desliga). Apertada, `send_late` solta listas ociosas e espera
+    /// os voos em andamento, para os alocadores de comandos nunca ficarem sem
+    /// memória (0x8007000E num PC de 16 GB sem Resizable BAR). A varredura de
+    /// cada segundo (`crate::residency`, pressão compartilhada) é lenta demais
+    /// para um surto de envios ao entrar no mundo. (Porte de eikkapine/jaxe
+    /// host.rs `shared_tight`, GPL-3.0.)
+    fn shared_tight(&self) -> bool {
+        use std::sync::atomic::{AtomicBool, AtomicU64};
+        static TIGHT_PCT: OnceLock<u64> = OnceLock::new();
+        static TIGHT: AtomicBool = AtomicBool::new(false);
+        static LOOKED: AtomicU64 = AtomicU64::new(0);
+        let pct = *TIGHT_PCT.get_or_init(|| {
+            std::env::var("DONNIE_SEGMENT_TIGHT").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(92)
+        });
+        if pct == 0 {
+            return false;
+        }
+        let now = now_ms();
+        let last = LOOKED.load(Ordering::Relaxed);
+        if now >= last + 100
+            && LOOKED.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+            && let Some([_, _, s_budget, s_used]) = self.video_memory()
+            && s_budget > 0
+        {
+            let was = TIGHT.load(Ordering::Relaxed);
+            let line = if was { pct.saturating_sub(10) } else { pct };
+            let tight = u128::from(s_used) * 100 > u128::from(s_budget) * u128::from(line);
+            if TIGHT.swap(tight, Ordering::Relaxed) != tight {
+                tracing::info!(
+                    tight,
+                    shared_mb = s_used >> 20,
+                    shared_budget_mb = s_budget >> 20,
+                    threshold_pct = line,
+                    "shared GPU memory (NON_LOCAL) {} {line}% of budget (DONNIE_SEGMENT_TIGHT=0: off)",
+                    if tight { "exceeded; settling flights and trimming idle lists" } else { "recovered; resuming ahead flights" }
+                );
+            }
+        }
+        TIGHT.load(Ordering::Relaxed)
+    }
+
     fn send_late(&self, lists: Vec<crate::list::Detached>, order: Vec<usize>, parts: &[usize]) {
         let apart = split_send();
         let sent = {
@@ -8549,10 +8719,16 @@ impl Host {
         }
         LATE_STATS[0].fetch_add(1, Ordering::Relaxed);
         RELAY_MOVED.notify_one();
+        let tight = self.shared_tight();
+        if tight && idle_reclaim() {
+            crate::list::trim_idle(now_ms());
+        }
         if told && !late_writes() {
             self.settle(&mut submitted, WHY_WRITES);
         } else if sizes {
             self.settle(&mut submitted, WHY_READ);
+        } else if tight {
+            self.settle(&mut submitted, WHY_MOST);
         } else if most && relay_exact() {
             // Until there are fewer, not until there are none.
             relay_wait(WHY_MOST, |line| line.lists < late_most());
@@ -14283,6 +14459,16 @@ impl Meter {
                      first-upload room decisions: {allow} allowed, {explicit} refused by an explicit byte limit, {no_memory} without memory info, \
                      {allowance_off} with the allowance off, {filled} at the texture-copy ceiling, {whole} at the whole-card budget"
                 );
+                tracing::info!(
+                    "textures blurry instead of black (DONNIE_PRESSURE_LEVELS={}), since start: {} made without their largest levels, \
+                     {} given them back, {} asks while still no room; {} started below their largest levels for the VRAM cap \
+                     (DONNIE_TEXTURE_MAX)",
+                    crate::resource::pressure_levels(),
+                    crate::resource::REDUCED_COUNTS[0].load(Ordering::Relaxed),
+                    crate::resource::REDUCED_COUNTS[1].load(Ordering::Relaxed),
+                    crate::resource::REDUCED_COUNTS[2].load(Ordering::Relaxed),
+                    crate::resource::CAPPED.load(Ordering::Relaxed)
+                );
                 let [looks, mapped, same, staged, all, made, views] =
                     [0, 1, 2, 3, 4, 5, 6].map(|i| crate::draw::HEAP_TEXTURE_NANOS[i].swap(0, Ordering::Relaxed) / 1_000_000);
                 let rest = all.saturating_sub(looks + mapped + same + staged + made + views);
@@ -15769,8 +15955,14 @@ impl Host {
             );
             self.log_video_memory("right after that change");
         }
-        // (`DONNIE_VRAM_BUDGET_MB`: no more than that is taken as the budget)
-        let budget = vram_budget_cap().map_or(own.Budget, |cap| own.Budget.min(cap));
+        // (`DONNIE_VRAM_BUDGET_MB`: no more than that is taken as the budget; sem ele,
+        // a parte da geração de quadros fica livre: [`framegen_reserve`])
+        let budget = match vram_budget_cap() {
+            Some(cap) => own.Budget.min(cap),
+            None => own.Budget - framegen_reserve(own.Budget),
+        };
+        // (Mais baixo pelo que as falhas do DLSS tiraram, nunca abaixo da metade.)
+        let budget = budget.saturating_sub(DLSS_SHED.load(Ordering::Relaxed)).max(budget / 2);
         Some([budget, own.CurrentUsage, shared.Budget, shared.CurrentUsage])
     }
 
