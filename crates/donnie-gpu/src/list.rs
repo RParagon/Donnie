@@ -3073,6 +3073,8 @@ pub(crate) struct ValueWait {
     comparison: u32,
     reference: u64,
     wide: bool,
+    /// O `MaskValue` do `Wait32BitValueX`: os bits do valor que são comparados (todos nas de 64 bits).
+    mask: u32,
 }
 
 impl ValueWait {
@@ -3137,7 +3139,9 @@ impl ValueWait {
         let (value, reference) = if self.wide {
             (value, self.reference)
         } else {
-            (value & 0xFFFF_FFFF, self.reference & 0xFFFF_FFFF)
+            // Só os bits da máscara (Whiplash e ReVIctory): sem ela, uma espera por um bit de um campo de
+            // flags nunca era atendida com os outros bits mudados, e a fila parava.
+            (value & u64::from(self.mask), self.reference & u64::from(self.mask))
         };
         match self.comparison {
             1 => false,
@@ -3196,12 +3200,13 @@ pub(crate) fn waits_by_list(lists: &[This]) -> Vec<Vec<ValueWait>> {
     by
 }
 
-fn wait_for(this: This, address: u64, comparison: u32, reference: u64, wide: bool) {
+fn wait_for(this: This, address: u64, comparison: u32, reference: u64, wide: bool, mask: u32) {
     let wait = ValueWait {
         address,
         comparison,
         reference,
         wide,
+        mask,
     };
     static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12 {
@@ -3234,11 +3239,16 @@ fn wait_for(this: This, address: u64, comparison: u32, reference: u64, wide: boo
         .unwrap_or_else(|e| e.into_inner())
         .push((this as usize, wait));
 }
-extern "system" fn wait_value(this: This, address: u64, comparison: u32, reference: u64) {
-    wait_for(this, address, comparison, reference, false);
+/// `Wait32BitValueX(Address, ComparisonFunction, UINT ReferenceValue, UINT MaskValue, Flags)`: o valor
+/// passa pela máscara antes da comparação (Whiplash-NVIDIA `wait_value`, ReVIctory, ReTerryDavis/ReVIctory,
+/// GPL-3.0). `DONNIE_WAIT_MASK=0` compara os 32 bits, como antes.
+extern "system" fn wait_value(this: This, address: u64, comparison: u32, reference: u64, mask: u32, _flags: u32) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| std::env::var_os("DONNIE_WAIT_MASK").is_none_or(|v| v != "0"));
+    wait_for(this, address, comparison, reference, false, if on { mask } else { u32::MAX });
 }
 extern "system" fn wait_value64(this: This, address: u64, comparison: u32, reference: u64) {
-    wait_for(this, address, comparison, reference, true);
+    wait_for(this, address, comparison, reference, true, u32::MAX);
 }
 
 /// One of the title's barrier groups, laid out as the PC's
