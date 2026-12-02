@@ -3844,6 +3844,25 @@ fn wc_no_back_cutoff() -> Option<u64> {
     wc_no_back().then(wc_no_back_min)
 }
 
+/// Se as escritas de shaders numa cópia write-combined deixada no cartão
+/// ([`Shadow::wc_no_readback`]) continuam declaradas à lista
+/// (`HostList::defer_gpu_write`): entram em `pending` e só deixam de valer
+/// quando a lista pousa (`copy_back_done`), e só a leitura de volta para a
+/// memória do título é pulada (`DONNIE_WC_TRACK`, ligado por padrão; `0`
+/// volta ao retorno antecipado de antes).
+///
+/// Por quê: com o retorno antecipado essas escritas nunca entravam em
+/// `pending`, e `copy_stale`/`update` podiam pôr por cima, pelo lado da CPU,
+/// páginas que o GPU ainda estava escrevendo (argumentos indiretos ou
+/// constantes corrompidos: travamentos, perda do dispositivo, cenas
+/// escuras). E `DONNIE_WC_NO_BACK` vem ligado por padrão. Portado do FIX-05
+/// do Whiplash-NVIDIA (whiplash/Whiplash-NVIDIA, `Shadow::gpu_writes` e
+/// `wc_no_readback`, GPL-3.0).
+fn wc_track() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DONNIE_WC_TRACK").is_none_or(|v| v != "0"))
+}
+
 /// Bytes shaders were declared to write in write-combined copies and that
 /// were left on the card ([`wc_no_back`]), since the last frame-rate line.
 pub(crate) static WC_LEFT: AtomicU64 = AtomicU64::new(0);
@@ -5361,13 +5380,15 @@ impl Shadow {
         // Write-combined title memory, which the title's CPU does not read
         // (`DONNIE_WC_NO_BACK`, and always for `DONNIE_WC_BAR`'s copies,
         // which the CPU would read through the bus): what shaders write stays
-        // on the card.
-        if (self.card.is_some() && wc_no_back_cutoff().is_some_and(|min| self.len >= min) || self.mapped && !self.window)
-            && self.write_combined()
-        {
+        // on the card. Still declared to the list ([`wc_track`]): only the
+        // read back is skipped, and the range stays closed to refreshes
+        // while the GPU writes it.
+        if self.wc_no_readback() {
             self.written.store(true, Ordering::Relaxed);
             WC_LEFT.fetch_add(len.min(self.left(address)), Ordering::Relaxed);
-            return;
+            if !wc_track() {
+                return;
+            }
         }
         self.written.store(true, Ordering::Relaxed);
         let len = len.min(self.left(address));
@@ -5384,12 +5405,14 @@ impl Shadow {
         if self.place.is_some() {
             return;
         }
-        if (self.card.is_some() && wc_no_back() && self.len >= wc_no_back_min() || self.mapped && !self.window)
-            && self.write_combined()
-        {
+        // As in [`Shadow::gpu_writes`]: left on the card, but still declared
+        // ([`wc_track`]).
+        if self.wc_no_readback() {
             self.written.store(true, Ordering::Relaxed);
             WC_LEFT.fetch_add(len.min(self.left(address)), Ordering::Relaxed);
-            return;
+            if !wc_track() {
+                return;
+            }
         }
         let len = len.min(self.left(address));
         if len == 0 {
@@ -5429,6 +5452,17 @@ impl Shadow {
         #[cfg(feature = "diagnostics")]
         crate::host::wide_write(address, len, pipeline);
         list.defer_gpu_write(self, address as usize, len as usize);
+    }
+
+    /// Whether shader writes into this copy stay on the card without being
+    /// copied back into title memory (`DONNIE_WC_NO_BACK=1` for big copies in
+    /// the card's memory, or `DONNIE_WC_BAR`'s mapped copies, outside a
+    /// window, of write-combined title memory). The read back's steps
+    /// (snapshot, card compare, merges, landing) check it; the in-flight
+    /// tracking does not ([`wc_track`]).
+    fn wc_no_readback(&self) -> bool {
+        (self.card.is_some() && wc_no_back_cutoff().is_some_and(|min| self.len >= min) || self.mapped && !self.window)
+            && self.write_combined()
     }
 
     /// Whether all of the copy's title memory was asked for write-combined
@@ -5478,8 +5512,10 @@ impl Shadow {
         }
         // In the card's memory: no snapshot. What shaders wrote is found on
         // the card (`Host::card_before` reads the declared ranges from the
-        // lists).
-        if self.card.is_some() {
+        // lists). Nor for write-combined copies left on the card
+        // ([`Shadow::wc_no_readback`]): `pending` still keeps refreshes off
+        // the range while the GPU writes it.
+        if self.card.is_some() || self.wc_no_readback() {
             pending.push(range);
             self.has_pending.store(true, Ordering::Release);
             return;
@@ -5608,7 +5644,7 @@ impl Shadow {
     /// [`Shadow::copy_back`]; `found`, if given, is the pieces of the range
     /// that differ from the snapshot, found beforehand ([`find_all`]).
     pub(crate) fn copy_back_with(&self, address: usize, len: usize, found: Option<Vec<(usize, usize)>>) -> usize {
-        if self.place.is_some() {
+        if self.place.is_some() || self.wc_no_readback() {
             return 0;
         }
         let snapshot = self.before.lock().unwrap_or_else(|e| e.into_inner());
@@ -5714,7 +5750,7 @@ impl Shadow {
     /// memory. Returns the bytes written to title memory.
     pub(crate) fn relay_merge(&self, at: usize, n: usize, now: &mut Vec<u8>, title: &mut Vec<u8>) -> usize {
         let start = self.start as usize;
-        if self.card.is_some() || n == 0 || at + n > self.len as usize {
+        if self.card.is_some() || self.wc_no_readback() || n == 0 || at + n > self.len as usize {
             return 0;
         }
         let mut snapshot = self.before.lock().unwrap_or_else(|e| e.into_inner());
@@ -5835,7 +5871,7 @@ impl Shadow {
             pending.retain(|r| !ranges.contains(r));
         }
         self.has_pending.store(!pending.is_empty(), Ordering::Release);
-        if !pending.is_empty() || self.card.is_some() {
+        if !pending.is_empty() || self.card.is_some() || self.wc_no_readback() {
             return;
         }
         if keeps() {
@@ -6984,6 +7020,9 @@ impl Shadow {
     /// card's side before the submission's lists run. Without one (no
     /// memory) every piece of a declared range is fetched.
     pub(crate) fn card_make_before(&self, make: impl FnOnce(u64) -> Option<ID3D12Resource>) -> bool {
+        if self.wc_no_readback() {
+            return false;
+        }
         let Some(card) = &self.card else {
             return false;
         };
@@ -7010,6 +7049,9 @@ impl Shadow {
     /// The declared range `[address, end)` as the compare on the card
     /// takes it; `None` if none of it lies in the copy.
     pub(crate) fn card_span(&self, address: usize, end: usize) -> Option<CardSpan> {
+        if self.wc_no_readback() {
+            return None;
+        }
         let (from, to) = self.inside(address, end.saturating_sub(address));
         (from < to).then(|| card_span_of(self.start as usize, from, to))
     }
@@ -7105,7 +7147,7 @@ impl Shadow {
     /// Returns the bytes written to title memory.
     pub(crate) fn card_merge(&self, at: usize, gpu: &[u8], title: &mut Vec<u8>) -> usize {
         let start = self.start as usize;
-        if self.card.is_none() || at + gpu.len() > self.len as usize {
+        if self.card.is_none() || self.wc_no_readback() || at + gpu.len() > self.len as usize {
             return 0;
         }
         // SAFETY: inside the mapping (checked above); only the submitting
@@ -7175,7 +7217,7 @@ impl Shadow {
         let Some(card) = &self.card else {
             return 0;
         };
-        if at + gpu.len() > self.len as usize {
+        if self.wc_no_readback() || at + gpu.len() > self.len as usize {
             return 0;
         }
         let _side = self.before.lock().unwrap_or_else(|e| e.into_inner());
@@ -7290,6 +7332,9 @@ impl Shadow {
         let Some(card) = &self.card else {
             return 0;
         };
+        if self.wc_no_readback() {
+            return 0;
+        }
         let waiting = std::time::Instant::now();
         let _merging = self.merging.read().unwrap_or_else(|e| e.into_inner());
         crate::land::spent(crate::land::stat::LOCK, waiting);
@@ -7336,7 +7381,7 @@ impl Shadow {
     /// as [`Shadow::land_card`]. The copy is read once and never written.
     /// Returns the bytes put into title memory.
     pub(crate) fn land_back(&self, at: usize, n: usize, notes: &mut crate::land::Notes) -> u64 {
-        if self.card.is_some() || n == 0 || at + n > self.len as usize {
+        if self.card.is_some() || self.wc_no_readback() || n == 0 || at + n > self.len as usize {
             return 0;
         }
         let waiting = std::time::Instant::now();

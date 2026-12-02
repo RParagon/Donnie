@@ -2247,6 +2247,38 @@ impl State {
         crate::draw::depth_bounds(list, min, max);
     }
 
+    /// `list` is a new host list that continues the title's list, cut at a
+    /// wait for (or a write of) a memory value (`crate::list`): as
+    /// [`State::replay`], and the tables made before the cut that hold
+    /// constant views are made again ([`cut_tables`]). Their bytes were
+    /// copied at the submission of the part before the cut; the wait can
+    /// run title work that changes them before this part, so draws read
+    /// stale constants. Their dynamic slots stay the list's until it is
+    /// done: the part before the cut reads them.
+    pub(crate) fn replay_after_cut(&mut self, list: &HostList) {
+        let cut = cut_tables();
+        if cut != CutTables::Keep {
+            let before = self.fresh_tables.len();
+            if cut == CutTables::All {
+                self.fresh_tables.clear();
+            } else {
+                self.fresh_tables.retain(|_, table| !table.constants);
+            }
+            let let_go = (before - self.fresh_tables.len()) as u64;
+            let let_go = CUT_TABLES[1].fetch_add(let_go, Ordering::Relaxed) + let_go;
+            let cuts = CUT_TABLES[0].fetch_add(1, Ordering::Relaxed) + 1;
+            if cuts == 1 || cuts.is_multiple_of(10_000) {
+                tracing::info!(
+                    cuts,
+                    let_go,
+                    ?cut,
+                    "lists cut and replayed, tables made before a cut made again after it (DONNIE_CUT_TABLES), since the start"
+                );
+            }
+        }
+        self.replay(list);
+    }
+
     /// Restore guest bindings after a list cut or an internal depth pass.
     /// The next draw or dispatch sets its pipeline, heaps and root arguments.
     pub(crate) fn replay(&mut self, list: &HostList) {
@@ -4450,6 +4482,14 @@ impl State {
                 served = false;
                 break;
             }
+            // Sem cópia porque a placa não teve memória e ela será pedida de
+            // novo (DONNIE_TEXTURE_RETRY): o slot espera o próximo quadro em
+            // vez de ficar dado como sem nada (do Whiplash-NVIDIA,
+            // whiplash/Whiplash-NVIDIA, GPL-3.0).
+            if texture.is_none() && crate::resource::retrying(resource) {
+                tells.tell(index, write, Told::Held(frame + 1));
+                continue;
+            }
             let title_fills = rest(6, || texture.is_some_and(crate::texture::title_written));
             if !title_fills {
                 at_once(true);
@@ -5875,7 +5915,7 @@ impl State {
                 // it: its slots are used as they are, brought up to date for
                 // this list's draw below.
                 self.shared.push((heap_key.0, host.id(), first));
-                self.fresh_tables.insert(key, FreshTable { first, epoch: 0, ready: Vec::new() });
+                self.fresh_tables.insert(key, FreshTable { first, constants: false, epoch: 0, ready: Vec::new() });
             }
             #[cfg(feature = "diagnostics")]
             crate::copystat::stage("tables.key", &mut mark);
@@ -5942,7 +5982,7 @@ impl State {
                         crate::copystat::add(crate::copystat::C::FreshSameUsedSlots, u64::from(n));
                     }
                     self.shared.push((heap_key.0, host.id(), first));
-                    self.fresh_tables.insert(key, FreshTable { first, epoch: 0, ready: Vec::new() });
+                    self.fresh_tables.insert(key, FreshTable { first, constants: false, epoch: 0, ready: Vec::new() });
                     for u in entries.iter().filter(|u| u.kind != ResourceType::Cbv) {
                         let handle = table + u64::from(u.table_offset_dwords) * 4;
                         if let Some(view) = crate::descriptor::view(handle) {
@@ -5985,7 +6025,7 @@ impl State {
                 made.push((slot, u32::MAX));
                 continue;
             };
-            self.fresh_tables.insert(key, FreshTable { first, epoch: 0, ready: Vec::new() });
+            self.fresh_tables.insert(key, FreshTable { first, constants: false, epoch: 0, ready: Vec::new() });
             // A constant view's bytes are this list's (copied at its
             // submission), so a table holding one is not shared.
             let mut constants = false;
@@ -6117,6 +6157,9 @@ impl State {
                         }
                     }
                 }
+            }
+            if constants && let Some(fresh) = self.fresh_tables.get_mut(&key) {
+                fresh.constants = true;
             }
             if shared_tables() && !constants {
                 SharedTables::add(heap_key, host.id(), first, n);
@@ -7368,6 +7411,9 @@ impl ReadyReader {
 /// A table made afresh in dynamic slots, in a list ([`State::tables`]).
 struct FreshTable {
     first: u32,
+    /// Holds constant views, whose bytes are the host list's (copied at its
+    /// submission): not taken again after a cut ([`State::replay_after_cut`]).
+    constants: bool,
     /// The list's epoch ([`HostList::epoch`]) at which all its entries that
     /// these readers (a stage's list of what it reads, whether it stores, the
     /// tested depth target) read were brought up to date, and whether that read the
@@ -7375,6 +7421,36 @@ struct FreshTable {
     epoch: u64,
     ready: Vec<ReadyReader>,
 }
+
+/// What a list cut at a memory value does with the tables made before the
+/// cut ([`State::replay_after_cut`], `DONNIE_CUT_TABLES`): by default those
+/// holding constant views are made again; `0` keeps all (as before); `all`
+/// makes all again. Portado do Whiplash-NVIDIA (whiplash/Whiplash-NVIDIA,
+/// crates/victory-gpu/src/draw.rs, `State::replay`/`tables_at_cut`,
+/// FIX-06A, GPL-3.0).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CutTables {
+    Keep,
+    Constants,
+    All,
+}
+
+fn cut_tables() -> CutTables {
+    static ON: std::sync::OnceLock<CutTables> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| cut_tables_from(std::env::var("DONNIE_CUT_TABLES").ok().as_deref()))
+}
+
+fn cut_tables_from(value: Option<&str>) -> CutTables {
+    match value.map(str::trim) {
+        Some("0") => CutTables::Keep,
+        Some("all") => CutTables::All,
+        _ => CutTables::Constants,
+    }
+}
+
+/// Lists cut and replayed since the start, and the tables made before a cut
+/// that [`State::replay_after_cut`] let go there.
+static CUT_TABLES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 impl FreshTable {
     fn find_ready(&self, epoch: u64, reader: &ReadyReader) -> Option<bool> {
@@ -8125,7 +8201,17 @@ fn staging_budget_per_frame(vram_budget: Option<u64>) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{SharedTables, staging_budget_per_frame};
+    use super::{CutTables, SharedTables, cut_tables_from, staging_budget_per_frame};
+
+    /// DONNIE_CUT_TABLES: sem valor (ou outro qualquer) refaz as tabelas com
+    /// constantes depois de um corte; `0` mantém todas; `all` refaz todas.
+    #[test]
+    fn cut_tables_switch_reads_its_three_values() {
+        assert_eq!(cut_tables_from(None), CutTables::Constants);
+        assert_eq!(cut_tables_from(Some("1")), CutTables::Constants);
+        assert_eq!(cut_tables_from(Some("0")), CutTables::Keep);
+        assert_eq!(cut_tables_from(Some(" all ")), CutTables::All);
+    }
 
     #[test]
     fn shared_tables_go_back_with_the_last_list() {
@@ -8769,7 +8855,7 @@ mod zero_alloc_tests {
     fn ready_reader_layout_and_fresh_table_matching_and_clearing() {
         const { assert!(std::mem::size_of::<ReadyReader>() <= 24); }
 
-        let mut table = FreshTable { first: 10, epoch: 0, ready: Vec::new() };
+        let mut table = FreshTable { first: 10, constants: false, epoch: 0, ready: Vec::new() };
         assert_eq!(table.ready.capacity(), 0);
         let r = |plan: usize, direct_len: u32, stores: bool, tested_depth: usize| ReadyReader {
             plan,
@@ -9007,7 +9093,7 @@ mod zero_alloc_tests {
         let base_ns = t_base.elapsed().as_nanos() as f64;
 
         // Optimized loop
-        let mut fast_table = FreshTable { first: 0, epoch: 0, ready: Vec::new() };
+        let mut fast_table = FreshTable { first: 0, constants: false, epoch: 0, ready: Vec::new() };
         let mut fast_acc = 0u64;
         let t_fast = Instant::now();
         for i in 0..DRAWS {

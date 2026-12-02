@@ -1392,8 +1392,9 @@ struct Hosted {
     /// When the host copy was last asked for (`crate::host::moment`),
     /// written under `made`'s lock.
     used: std::sync::atomic::AtomicU64,
-    /// The host refused to make it: not tried again.
-    refused: std::sync::atomic::AtomicBool,
+    /// The host refused to make it: not tried again before this
+    /// `crate::host::coarse_ms` (`u64::MAX`: for good; 0: not refused).
+    refused_until: std::sync::atomic::AtomicU64,
     /// Its host copy was let go as idle once.
     gone: std::sync::atomic::AtomicBool,
     /// A texture of [`PLACED_TEXTURES`].
@@ -1872,8 +1873,43 @@ pub(crate) fn host_waits(this: This) -> bool {
     }
     let r = resource(this);
     r.desc.dimension != BUFFER
-        && !r.host.refused.load(std::sync::atomic::Ordering::Relaxed)
+        && !refused(r)
         && r.host.made.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+}
+
+/// Se texturas recusadas por falta de memória (`E_OUTOFMEMORY`) são pedidas
+/// de novo depois de [`RETRY_MS`] (`DONNIE_TEXTURE_RETRY`; ligado a menos que
+/// `0`). Antes, uma única falta de memória numa placa de 6 a 8 GB deixava a
+/// textura recusada (sumida ou preta) pelo resto da sessão. Portado do
+/// Whiplash-NVIDIA (whiplash/Whiplash-NVIDIA, crates/victory-gpu/src/resource.rs,
+/// `texture_retry`/`refused_until`, GPL-3.0).
+#[cfg(windows)]
+fn texture_retry() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DONNIE_TEXTURE_RETRY").is_none_or(|v| v != "0"))
+}
+
+/// Quanto uma textura para a qual a placa não teve memória espera antes de
+/// ser pedida de novo (o mesmo que os envios esperam, `crate::residency`).
+#[cfg(windows)]
+const RETRY_MS: u64 = 500;
+
+/// Whether the host refused `r`'s copy and is not asked again yet.
+#[cfg(windows)]
+fn refused(r: &Resource) -> bool {
+    crate::host::coarse_ms() < r.host.refused_until.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether title texture `this` has no host copy because the card had no
+/// memory for it, and will be asked again ([`RETRY_MS`]): a slot that shows
+/// it is not done with.
+#[cfg(windows)]
+pub(crate) fn retrying(this: This) -> bool {
+    if this.is_null() {
+        return false;
+    }
+    let until = resource(this).host.refused_until.load(std::sync::atomic::Ordering::Relaxed);
+    until != 0 && until != u64::MAX
 }
 
 /// The host side of title texture `this`: made now if it is not there and
@@ -1887,8 +1923,12 @@ fn hosted(this: This, make: bool) -> Option<Made> {
     }
     let mut made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
     if made.is_none() {
-        if !make || r.host.refused.load(Relaxed) {
+        if !make || refused(r) {
             return None;
+        }
+        // Uma falta de memória anterior desta thread não conta para esta.
+        if texture_retry() {
+            let _ = crate::residency::take_out_of_memory();
         }
         let clear = r
             .host
@@ -1953,9 +1993,17 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             },
         };
         let Some(texture) = texture else {
-            r.host.refused.store(true, Relaxed);
+            // Sem memória: pedida de novo quando a placa pode ter espaço;
+            // qualquer outra recusa é para sempre.
+            let until = if texture_retry() && crate::residency::take_out_of_memory() {
+                crate::host::coarse_ms().saturating_add(RETRY_MS).max(1)
+            } else {
+                u64::MAX
+            };
+            r.host.refused_until.store(until, Relaxed);
             return None;
         };
+        r.host.refused_until.store(0, Relaxed);
         r.host.twin_tried.store(false, Relaxed);
         let state = crate::host::legal_state(&texture, crate::host::texture_state(r.host.state));
         let mut host = match (tiled, aliased_rt) {
@@ -4386,7 +4434,7 @@ fn hand_out_resource(
             // then color or depth and stencil: 5 words) or null.
             clear: (!clear.is_null()).then(|| unsafe { clear.cast::<[u32; 5]>().read_unaligned() }),
             used: std::sync::atomic::AtomicU64::new(0),
-            refused: std::sync::atomic::AtomicBool::new(false),
+            refused_until: std::sync::atomic::AtomicU64::new(0),
             gone: std::sync::atomic::AtomicBool::new(false),
             placed: std::sync::atomic::AtomicBool::new(false),
             wanted: std::sync::atomic::AtomicU32::new(u32::MAX),

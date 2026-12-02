@@ -79,6 +79,7 @@ const SETTINGS: &[(&str, &str)] = &[
     // The layer's threads a frame waits for, above normal priority (donnie: cutscene worst second 74.8 -> 63.8 ms)
     ("DONNIE_HELPER_PRIORITY", "1"),
     // Shader writes into big write-combined copies stay on the card
+    // (ainda rastreadas enquanto o GPU escreve: DONNIE_WC_TRACK, FIX-05 do Whiplash-NVIDIA)
     ("DONNIE_WC_NO_BACK", "1"),
     ("DONNIE_WC_NO_BACK_MIN_KB", "1024"),
     // The title's page-mapping copies kept without Windows views
