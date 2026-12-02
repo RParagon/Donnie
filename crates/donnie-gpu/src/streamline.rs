@@ -341,6 +341,12 @@ static EVALUATED_ALL: AtomicU64 = AtomicU64::new(0);
 /// memory past its budget ([`evaluated`]): since the last frame-rate line,
 /// and in all.
 static OVER_BUDGET: AtomicU64 = AtomicU64::new(0);
+/// Escalas seguidas que o Streamline gravou com a memória da placa além do
+/// orçamento (volta a 0 com uma dentro dele), e quantas delas baixam o
+/// orçamento um degrau (`crate::host::dlss_out_of_memory`): um segundo delas a
+/// 30 quadros por segundo. (Porte de readmet3xt-lab/foxhound, GPL-3.0.)
+static OUT_OF_VRAM_RUN: AtomicU64 = AtomicU64::new(0);
+const OUT_OF_VRAM_RUN_STEP: u64 = 30;
 static OVER_BUDGET_ALL: AtomicU64 = AtomicU64::new(0);
 
 /// The driver's DLSS refused the evaluations Streamline gave it ("NGX
@@ -586,6 +592,13 @@ pub fn notice() -> Vec<String> {
 pub fn notice_at_start() -> Vec<String> {
     let Some(f) = FACTS.get() else { return Vec::new() };
     notice_of(f, f.dlss_fg_supported, fsr::loaded() && !f.dlss_fg_supported)
+}
+
+/// Se a geração de quadros roda nos presents (a do DLSS ou a do FSR 3): ela
+/// toma memória da placa para si, que o orçamento deixa livre
+/// (`crate::host` `framegen_reserve`). (Porte de readmet3xt-lab/foxhound, GPL-3.0.)
+pub(crate) fn framegen_planned() -> bool {
+    PLAN.get().is_some_and(|p| p.framegen) || fsr::noting()
 }
 
 /// Whether either frame-generation backend was actually made available.
@@ -1932,6 +1945,16 @@ fn evaluate(host: &crate::host::HostList, up: &Upscale, id: u64) -> bool {
     crate::external::output_written(up.resources[OUTPUT].0);
     EVALUATED.fetch_add(1, Relaxed);
     let all = EVALUATED_ALL.fetch_add(1, Relaxed) + 1;
+    if recorded.over_budget {
+        // Um segundo seguido delas: o orçamento desce um degrau (e de novo a
+        // cada outro tanto, até o máximo do host).
+        if (OUT_OF_VRAM_RUN.fetch_add(1, Relaxed) + 1).is_multiple_of(OUT_OF_VRAM_RUN_STEP) {
+            crate::host::dlss_out_of_memory();
+        }
+    } else {
+        OUT_OF_VRAM_RUN.store(0, Relaxed);
+        crate::host::dlss_memory_fine();
+    }
     if recorded.over_budget {
         OVER_BUDGET.fetch_add(1, Relaxed);
         if OVER_BUDGET_ALL.fetch_add(1, Relaxed) == 0 {
