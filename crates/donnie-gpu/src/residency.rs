@@ -6,6 +6,11 @@ use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORY
 const MIB: u64 = 1 << 20;
 const GIB: u64 = 1 << 30;
 static PRESSURED: AtomicBool = AtomicBool::new(false);
+/// A parte da memória do PC que a placa pode usar (o orçamento não local do
+/// DXGI, que o Windows limita a metade da RAM) está quase cheia: os níveis de
+/// [`shared_levels`]. (Porte de DoubleGhosty/cool_fox 821654f, GPL-3.0.)
+static SHARED_PRESSURED: AtomicBool = AtomicBool::new(false);
+static SHARED_CRITICAL: AtomicBool = AtomicBool::new(false);
 static HEADROOM: AtomicU64 = AtomicU64::new(u64::MAX);
 
 pub(crate) fn memory_status() -> Option<MEMORYSTATUSEX> {
@@ -357,10 +362,13 @@ fn next_pressure(was: bool, physical: u64, commit: u64) -> bool {
 
 /// Called by the once-per-second submission sweep. A failed sample keeps the last good state.
 pub(crate) fn refresh() {
+    refresh_shared();
     let Some(status) = memory_status() else { return };
     let (physical, commit) = (status.ullAvailPhys, available_commit(&status));
     HEADROOM.store(physical.min(commit), Ordering::Relaxed);
-    let was = pressured();
+    // Só a pressão de RAM e commit: [`pressured`] soma a da memória
+    // compartilhada, que tem a sua própria histerese.
+    let was = PRESSURED.load(Ordering::Relaxed);
     let pressure = next_pressure(was, physical, commit);
     if pressure != was {
         PRESSURED.store(pressure, Ordering::Relaxed);
@@ -393,7 +401,58 @@ pub(crate) fn physical_free() -> u64 {
 }
 
 pub(crate) fn pressured() -> bool {
-    PRESSURED.load(Ordering::Relaxed)
+    PRESSURED.load(Ordering::Relaxed) || SHARED_PRESSURED.load(Ordering::Relaxed)
+}
+
+/// Se o uso da memória compartilhada pede pressão, e o nível crítico, pelo
+/// uso e pelo orçamento (`was`: a pressão estava ligada). Liga em 85 % do
+/// orçamento, desliga abaixo de 75 %; crítico a partir de 95 %.
+///
+/// Todo buffer que a CPU mapeia e a placa lê (upload, compartilhado, leitura
+/// de volta) conta contra esse orçamento, não contra a RAM livre: num PC de 16
+/// ou 24 GB ele acabava com gigabytes de RAM ainda livres, e dali em diante
+/// todo buffer desses era recusado, até de 256 bytes, até uma lista de comandos
+/// do host não conseguir fechar (0x8007000E). Até aqui o Donnie lia esse número
+/// (`video_memory_groups`) só para o log; agora a varredura de cada segundo o
+/// usa, e as sobras, o staging e a busca antecipada de texturas encolhem antes
+/// do teto. (Porte de DoubleGhosty/cool_fox 821654f, GPL-3.0.)
+fn shared_levels(was: bool, usage: u64, budget: u64) -> (bool, bool) {
+    if budget == 0 {
+        return (false, false);
+    }
+    let percent = u128::from(usage) * 100 / u128::from(budget);
+    let pressure = if was { percent >= 75 } else { percent >= 85 };
+    (pressure, percent >= 95)
+}
+
+/// Amostra o uso da memória compartilhada (uma vez por segundo, por
+/// [`refresh`]). `DONNIE_SHARED_PRESSURE=0`: não olha, como antes.
+fn refresh_shared() {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("DONNIE_SHARED_PRESSURE").is_none_or(|v| v != "0")) {
+        return;
+    }
+    let Some([_, [budget, usage, ..]]) = crate::host::host().and_then(|h| h.video_memory_groups()) else {
+        return;
+    };
+    let was = SHARED_PRESSURED.load(Ordering::Relaxed);
+    let (pressure, critical) = shared_levels(was, usage, budget);
+    SHARED_CRITICAL.store(critical, Ordering::Relaxed);
+    if pressure != was {
+        SHARED_PRESSURED.store(pressure, Ordering::Relaxed);
+        if pressure {
+            tracing::warn!(
+                frame = crate::frame::current(),
+                shared_used_mib = usage >> 20,
+                shared_budget_mib = budget >> 20,
+                buffer_mirror_span_mib = crate::shadow::live_span_bytes() >> 20,
+                texture_staging_mib = crate::texture::live_staging_bytes() >> 20,
+                "the card's share of the PC's memory is nearly used: limiting texture prefetch and idle upload storage (DONNIE_SHARED_PRESSURE=0: off)"
+            );
+        } else {
+            tracing::info!(shared_used_mib = usage >> 20, shared_budget_mib = budget >> 20, "shared memory pressure cleared");
+        }
+    }
 }
 
 /// How long host copies of placed textures whose title memory is no longer
@@ -441,7 +500,9 @@ fn host_texture_idle_for(head: u64, total: u64) -> Option<u64> {
 /// just failed with `E_OUTOFMEMORY`, requiring emergency throttling.
 pub(crate) fn critical_commit() -> bool {
     let now = crate::host::coarse_ms();
-    now < RETRY_UPLOAD_AT.load(Ordering::Relaxed) || sample_commit(now) < 1536 * MIB
+    now < RETRY_UPLOAD_AT.load(Ordering::Relaxed)
+        || SHARED_CRITICAL.load(Ordering::Relaxed)
+        || sample_commit(now) < 1536 * MIB
 }
 
 /// A soft per-frame admission limit. A single texture can cross it. The
@@ -469,6 +530,17 @@ mod tests {
         let f = parse_pagefile(r"C:\pagefile.sys 16384 49152", "C:").unwrap();
         assert_eq!((f.root.as_str(), f.max_mb), (r"C:\", Some(49152)));
         assert!(parse_pagefile("", "C:").is_none());
+    }
+
+    #[test]
+    fn shared_memory_pressure_has_a_gap_and_a_critical_level() {
+        let budget = 12 * GIB;
+        assert_eq!(shared_levels(false, budget / 100 * 80, budget), (false, false));
+        assert_eq!(shared_levels(false, budget / 100 * 86, budget), (true, false));
+        assert_eq!(shared_levels(true, budget / 100 * 80, budget), (true, false));
+        assert_eq!(shared_levels(true, budget / 100 * 70, budget), (false, false));
+        assert_eq!(shared_levels(false, budget / 100 * 96, budget), (true, true));
+        assert_eq!(shared_levels(false, 5, 0), (false, false));
     }
 
     #[test]
