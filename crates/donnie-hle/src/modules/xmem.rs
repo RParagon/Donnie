@@ -158,6 +158,7 @@ static TITLE_SPARE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
 /// Reserves [`TITLE_SPARE`] (address space only); call it first thing.
 pub fn reserve_title_spare() {
     const MEM_TOP_DOWN: u32 = 0x10_0000;
+    reserve_low_spare();
     let mb = std::env::var("DONNIE_TITLE_SPARE_MB")
         .ok()
         .and_then(|v| v.trim().parse::<usize>().ok())
@@ -195,9 +196,59 @@ pub fn reserve_title_spare() {
     tracing::info!(mb, at = format_args!("{at:p}"), "address space kept for the title (DONNIE_TITLE_SPARE_MB)");
 }
 
-/// Gives [`TITLE_SPARE`] back: whether there was one.
-fn release_title_spare() -> bool {
-    let mut spare = TITLE_SPARE.lock().unwrap_or_else(|e| e.into_inner());
+/// Espaço de endereços abaixo de 4 GiB guardado para as reservas de 32 bits do jogo
+/// (`DONNIE_LOW_SPARE_MB`, 512 se não definido, 0: nenhum), como [`TITLE_SPARE`] acima. Com a geração
+/// de quadros ligada, Streamline, NGX e o driver carregam e alocam antes das primeiras reservas do jogo,
+/// e num PC (Series S, RTX 4080) deixaram 81 pedaços livres abaixo de 4 GiB, o maior com 9 MB: a reserva
+/// de 185 MB do jogo foi recusada e ele parou antes de abrir a janela. Tirado do topo (o jogo enche de
+/// baixo para cima) e devolvido na primeira recusa. Port do VIctory-NVIDIA 9e405ccb (trustno1-coder), pelo
+/// foxhound (readmet3xt-lab/foxhound), GPL-3.0; o jaxe (eikkapine/jaxe) tem a mesma ideia.
+static LOW_SPARE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+/// Reserva [`LOW_SPARE`]; chamado por [`reserve_title_spare`].
+fn reserve_low_spare() {
+    const MEM_TOP_DOWN: u32 = 0x10_0000;
+    let mb = std::env::var("DONNIE_LOW_SPARE_MB")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .unwrap_or(512);
+    if mb == 0 {
+        return;
+    }
+    let mut requirements = MEM_ADDRESS_REQUIREMENTS {
+        LowestStartingAddress: 0x1_0000 as *mut c_void,
+        HighestEndingAddress: u32::MAX as usize as *mut c_void,
+        Alignment: 0,
+    };
+    let mut parameter = MEM_EXTENDED_PARAMETER::default();
+    parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements as u64;
+    parameter.Anonymous2.Pointer = (&raw mut requirements).cast();
+    // SAFETY: a fresh reservation; the parameter points at `requirements`,
+    // which outlives the call.
+    let at = unsafe {
+        VirtualAlloc2(
+            GetCurrentProcess(),
+            std::ptr::null(),
+            mb << 20,
+            MEM_RESERVE | MEM_TOP_DOWN,
+            PAGE_NOACCESS,
+            &mut parameter,
+            1,
+        )
+    };
+    if at.is_null() {
+        tracing::warn!(mb, error = %std::io::Error::last_os_error(), "no address space below 4 GiB kept for the title (DONNIE_LOW_SPARE_MB)");
+        return;
+    }
+    *LOW_SPARE.lock().unwrap_or_else(|e| e.into_inner()) = at as usize;
+    tracing::info!(mb, at = format_args!("{at:p}"), "address space below 4 GiB kept for the title (DONNIE_LOW_SPARE_MB)");
+}
+
+/// Devolve a reserva da janela para onde ia o pedido recusado ([`LOW_SPARE`] abaixo de 4 GiB,
+/// [`TITLE_SPARE`] acima): se havia uma. Cada uma só para a sua janela.
+fn release_title_spare(low: bool) -> bool {
+    let spare = if low { &LOW_SPARE } else { &TITLE_SPARE };
+    let mut spare = spare.lock().unwrap_or_else(|e| e.into_inner());
     if *spare == 0 {
         return false;
     }
@@ -352,7 +403,7 @@ pub extern "system" fn XMemVirtualAlloc(
     if at.is_null() && constrained {
         let error = std::io::Error::last_os_error();
         let (gap, runs) = largest_free_gap(lowest, highest);
-        let spare = release_title_spare();
+        let spare = release_title_spare(highest <= u32::MAX as usize);
         if spare {
             at = allocate(kind);
         }
