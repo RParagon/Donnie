@@ -1451,6 +1451,7 @@ fn create() -> anyhow::Result<Host> {
             // `DONNIE_HOST_RDNA=1` takes any card for one, to time `DONNIE_RDNA_FLOAT`'s
             // host-neutral bits (2, the legacy products) elsewhere.
             let amd = crate::indirect::amd(&device);
+            crate::pipeline::set_host_rdna4(amd && crate::indirect::rdna4(&device));
             let forced = std::env::var_os("DONNIE_HOST_RDNA").is_some_and(|v| v == "1");
             donnie_shader::emit::set_host_rdna(forced || amd && o1.WaveLaneCountMin == 32 && o1.WaveLaneCountMax == 64);
         }

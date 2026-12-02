@@ -217,21 +217,59 @@ fn dead_rt_left_out(shaders: &[Arc<Shader>], policy: DeadRtPolicy) -> Option<&'s
 }
 
 /// Shader hashes whose pipelines are left out in every build
-/// (`DONNIE_LEAVE_OUT=<16 hex digits>[,..]`; `DONNIE_SKIP_PIPELINES` does
-/// the same in diagnostics builds only). The decal heap's
+/// (`DONNIE_LEAVE_OUT=<16 hex digits>[,..]`). The decal heap's
 /// `CS_DefragHeap_ComputeRelocations` (02384a60fda6f2d0), translatable for
 /// 32-lane hosts through host waves that meet by spinning, took 11.85 ms of
 /// the card a frame in the first gameplay area (timing run, 2026-11-26).
+///
+/// `DONNIE_SKIP_PIPELINES` entra na mesma lista em toda versão (antes só nas de
+/// diagnóstico, onde também conta os draws largados por motivo): o pipeline
+/// nem chega ao compilador do driver, que é onde as quedas acontecem. De
+/// eikkapine/jaxe a60ac13 (`JAXE_SKIP_PIPELINES` em release), GPL-3.0.
 fn leave_out() -> &'static [String] {
     static HASHES: OnceLock<Vec<String>> = OnceLock::new();
     HASHES.get_or_init(|| {
-        std::env::var("DONNIE_LEAVE_OUT")
-            .unwrap_or_default()
-            .split(',')
-            .map(|h| h.trim().to_ascii_lowercase())
-            .filter(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit()))
-            .collect()
+        let listed = |name| std::env::var(name).unwrap_or_default();
+        hashes_in(&[listed("DONNIE_LEAVE_OUT"), listed("DONNIE_SKIP_PIPELINES")])
     })
+}
+
+fn hashes_in(lists: &[String]) -> Vec<String> {
+    lists
+        .iter()
+        .flat_map(|list| list.split(','))
+        .map(|h| h.trim().to_ascii_lowercase())
+        .filter(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+        .collect()
+}
+
+/// Se a placa é AMD RDNA4 (contado na criação do dispositivo).
+static HOST_RDNA4: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn set_host_rdna4(on: bool) {
+    HOST_RDNA4.store(on, Ordering::Relaxed);
+    if on && rdna4_leave_out_on() {
+        tracing::info!(?RDNA4_LEAVE_OUT, "AMD RDNA4: pipelines the driver's compiler crashes on are left out (DONNIE_RDNA4_LEAVE_OUT=0: made)");
+    }
+}
+
+/// Shaders cujos pipelines o compilador do driver da AMD derruba numa RDNA4
+/// (RX 9060 / 9070): `240cb516c1af0bc3`, um shader da sombra do cabelo. Ficam
+/// de fora só nessas placas (as outras montam normalmente); sem ele a sombra do
+/// cabelo falta, com ele o jogo caía. De eikkapine/jaxe a60ac13 (o padrão de
+/// `JAXE_SKIP_PIPELINES` em todos os presets e no launcher), GPL-3.0.
+/// `DONNIE_RDNA4_LEAVE_OUT=0`: montados.
+const RDNA4_LEAVE_OUT: [&str; 1] = ["240cb516c1af0bc3"];
+
+fn rdna4_leave_out_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DONNIE_RDNA4_LEAVE_OUT").is_none_or(|v| v != "0"))
+}
+
+fn rdna4_left_out(shaders: &[Arc<Shader>]) -> bool {
+    HOST_RDNA4.load(Ordering::Relaxed)
+        && rdna4_leave_out_on()
+        && shaders.iter().any(|s| RDNA4_LEAVE_OUT.contains(&s.hash.as_str()))
 }
 
 /// The light in the water's volume, in tiles (`water_shading:CS_TransmissionVolumetrics_Tiled`
@@ -256,7 +294,10 @@ fn water_light_left_out(shaders: &[Arc<Shader>]) -> bool {
 
 fn left_out(shaders: &[Arc<Shader>], dead_rt: DeadRtPolicy) -> Option<&'static str> {
     if !leave_out().is_empty() && shaders.iter().any(|s| leave_out().contains(&s.hash)) {
-        return Some("named in DONNIE_LEAVE_OUT, left out");
+        return Some("named in DONNIE_LEAVE_OUT or DONNIE_SKIP_PIPELINES, left out");
+    }
+    if rdna4_left_out(shaders) {
+        return Some("the driver's compiler crashes on it on AMD RDNA4, left out (DONNIE_RDNA4_LEAVE_OUT=0: made)");
     }
     if water_light_left_out(shaders) {
         return Some("the water's tiled light on a host of 32-lane waves, left out (DONNIE_WATER_LIGHT=0)");
@@ -1866,6 +1907,15 @@ mod tests {
 
     /// The slow limit is lifted once a warm library serves the run, unless
     /// forced on (`DONNIE_PIPELINE_SLOW=1`).
+    /// `DONNIE_LEAVE_OUT` e `DONNIE_SKIP_PIPELINES` fazem uma lista só; o que não é um
+    /// hash de 16 dígitos fica de fora.
+    #[test]
+    fn both_lists_leave_pipelines_out() {
+        let lists = ["02384A60FDA6F2D0, nope".to_owned(), "240cb516c1af0bc3,,123".to_owned()];
+        assert_eq!(hashes_in(&lists), ["02384a60fda6f2d0", "240cb516c1af0bc3"]);
+        assert!(hashes_in(&[String::new(), String::new()]).is_empty());
+    }
+
     #[test]
     fn the_slow_limit_is_lifted_with_a_warm_library() {
         assert_eq!(slow_limit_for(None, false, 3), 3, "cold: a quarter of the workers");
