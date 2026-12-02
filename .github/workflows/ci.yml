@@ -40,5 +40,7 @@ jobs:
       - name: Clippy, diagnostics build
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       # Includes xtask's repository_passes_policy, the asset-policy check.
+      # Pula 5 testes que precisam de uma placa com shader model 6.6 (ou do WARP com ele): os computadores do
+      # GitHub não têm, e eles falham com "neither hardware nor WARP SM 6.6 device available". Rodam num PC.
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked -- --skip nv05d1_native_readlane_gpu_reference --skip one_console_wave_divergent_loop_lds_widens_for_one_and_two_block_loops --skip one_console_wave_divergent_loop_wave_ops_widen_for_one_and_two_block_loops --skip cs_sort_ray_tiles_divergent_loop_atomics_stay_wave32_with_fence_only --skip flat_global_stores_and_atomics_fence_uavs_at_group_barriers_across_waves

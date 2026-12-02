@@ -1822,14 +1822,16 @@ thread_local! {
 }
 
 /// `DONNIE_WIDE_UNIFORM`: as barreiras de grupo da forma de ramos de onda inteira só onde as
-/// duas ondas do host de uma onda do console chegam as mesmas vezes ([`widen`]). Ligado por
-/// padrão; `=0` volta ao de antes. Faz parte da tradução: o cache de shaders tem a chave.
+/// duas ondas do host de uma onda do console chegam as mesmas vezes ([`widen`]). Desligado por
+/// padrão na beta 1 (`=1` liga): os testes do tradutor conferem, na placa e no WARP, que a forma
+/// alargada de laços divergentes dá o mesmo que o console, e a ligação com o "device removed"
+/// ainda não está provada. Faz parte da tradução: o cache de shaders tem a chave.
 /// Ideia de Whiplash-NVIDIA (`crates/victory-shader/src/emit/group_uniform.rs`: barreiras só
 /// em blocos que todo o grupo alcança), GPL-3.0; aqui com o teste que o Donnie já tinha para
 /// os grupos de uma onda.
 fn uniform_guard() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DONNIE_WIDE_UNIFORM").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("DONNIE_WIDE_UNIFORM").is_some_and(|v| v == "1"))
 }
 
 /// Whether a translation asks for wider waves than the host's: 64 lanes on a host of
