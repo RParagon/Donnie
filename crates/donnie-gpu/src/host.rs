@@ -6350,6 +6350,7 @@ mod panel;
 pub(crate) mod playtest;
 pub(crate) mod saves;
 pub(crate) mod place;
+mod pace;
 mod pacing;
 mod recycle;
 
@@ -13735,6 +13736,45 @@ struct Presenter {
     presents_tearing: bool,
     /// A refused present was logged.
     present_refused: bool,
+    /// Presents mostrados num ritmo uniforme ([`pace`]).
+    pace: pace::Pace,
+}
+
+impl Presenter {
+    /// Mostra o back buffer, que tem o quadro `frame` do título (a cópia dele
+    /// foi enviada no lugar do quadro entre os envios), e conta o quadro.
+    /// `presenting`: o que a geração de quadros começou para ele
+    /// (`crate::streamline::present_begins`); nenhum para um present que foi
+    /// segurado ([`pace`]). Separado do present para a thread do ritmo
+    /// poder chamá-lo; do Darner (tyr0nsur/Darner, GPL-3.0).
+    fn show(&mut self, frame: u64, presenting: Option<crate::streamline::Presenting>) {
+        let mut showing = crate::timeline::span("the host's Present call");
+        let called = crate::streamline::present_called(&presenting);
+        // SAFETY: our own live swap chain, under the presenter's lock.
+        let shown = unsafe { self.swap_chain.Present(0, if self.presents_tearing { DXGI_PRESENT_ALLOW_TEARING } else { DXGI_PRESENT(0) }) };
+        let mut retry = None;
+        if shown.is_err() && self.presents_tearing {
+            // A white window on an RTX 5070 at 1440p (2026-11-28): presents that may tear
+            // were not shown. The rest of the run presents at the next refresh.
+            tracing::warn!(code = %shown, frame, "a present shown at once was refused; presenting at the next refresh for the rest of the run");
+            self.presents_tearing = false;
+            // SAFETY: as above.
+            retry = Some(unsafe { self.swap_chain.Present(0, DXGI_PRESENT(0)) }.0);
+        } else if shown.is_err() && !self.present_refused {
+            self.present_refused = true;
+            tracing::warn!(code = %shown, frame, "a present was refused (logged once)");
+        }
+        crate::streamline::present_returned(called);
+        crate::streamline::present_ends(presenting);
+        crate::streamline::fsr::presented(&self.swap_chain, frame);
+        showing.next("the frame meter");
+        self.pace.shown(Instant::now());
+        self.panel.frame(self.meter.line_due());
+        self.advisor.frame();
+        self.menu.frame();
+        self.meter.frame(self.hwnd, shown.0, retry);
+        showing.end();
+    }
 }
 
 /// Whether the swap chain lets a frame be shown as soon as it is presented, not at the screen's
@@ -14614,6 +14654,11 @@ impl Host {
         }
         let state_u32 = state;
         let p = presenter.as_mut()?;
+        // O present segurado pelo ritmo ([`pace`]) sai primeiro: a cópia deste
+        // quadro vai para o back buffer depois dele.
+        if let Some(held) = p.pace.take(true) {
+            p.show(held, None);
+        }
         if planes.is_some() && p.composer.as_ref().is_none_or(|c| c.format() != format) {
             let made = if composer_aside_on() {
                 let Some(made) = composer_aside(format) else {
@@ -14970,7 +15015,7 @@ impl Host {
             }
             #[cfg(feature = "diagnostics")]
             crate::replay::record::present(texture, state);
-            let mut showing = crate::timeline::span("the host's Present");
+            let showing = crate::timeline::span("the host's Present");
             // Frame generation: the frame's markers, constants and tags.
             let presenting = crate::streamline::present_begins(
                 frame,
@@ -14981,27 +15026,20 @@ impl Host {
                 },
                 video,
             );
-            let called = crate::streamline::present_called(&presenting);
-            let shown = p.swap_chain.Present(0, if p.presents_tearing { DXGI_PRESENT_ALLOW_TEARING } else { DXGI_PRESENT(0) });
-            let mut retry = None;
-            if shown.is_err() && p.presents_tearing {
-                // A white window on an RTX 5070 at 1440p (2026-11-28): presents that may tear
-                // were not shown. The rest of the run presents at the next refresh.
-                tracing::warn!(code = %shown, frame, "a present shown at once was refused; presenting at the next refresh for the rest of the run");
-                p.presents_tearing = false;
-                retry = Some(p.swap_chain.Present(0, DXGI_PRESENT(0)).0);
-            } else if shown.is_err() && !p.present_refused {
-                p.present_refused = true;
-                tracing::warn!(code = %shown, frame, "a present was refused (logged once)");
+            // Pronto cedo, e nada lê as texturas do quadro na chamada (sem
+            // geração de quadros, sem swap chain do Streamline ou do
+            // FidelityFX): segurado para um ritmo uniforme ([`pace`]).
+            let now = Instant::now();
+            let due = p.pace.ready(now).filter(|_| {
+                pace::on()
+                    && presenting.is_none()
+                    && !crate::streamline::swap_chain_proxied()
+                    && !crate::streamline::fsr::live_swap_chain()
+            });
+            match due {
+                Some(due) if pace::wake_at(due) => p.pace.hold(frame, due, now),
+                _ => p.show(frame, presenting),
             }
-            crate::streamline::present_returned(called);
-            crate::streamline::present_ends(presenting);
-            crate::streamline::fsr::presented(&p.swap_chain, frame);
-            showing.next("the frame meter");
-            p.panel.frame(p.meter.line_due());
-            p.advisor.frame();
-            p.menu.frame();
-            p.meter.frame(p.hwnd, shown.0, retry);
             showing.end();
             #[cfg(feature = "diagnostics")]
             let black = probe.is_some_and(|b| crate::capture::black(&b));
@@ -15011,6 +15049,21 @@ impl Host {
             #[cfg(not(feature = "diagnostics"))]
             Some(false)
         }
+    }
+
+    /// O present segurado pelo ritmo ([`pace`]) é mostrado se chegou a hora;
+    /// senão, quando ele vence. Para a thread que os mostra.
+    fn show_held(&self) -> Option<Instant> {
+        let mut presentation = self.presenter.lock().unwrap_or_else(|e| e.into_inner());
+        let p = presentation.presenter.as_mut()?;
+        let (_, due) = p.pace.held?;
+        if Instant::now() < due {
+            return Some(due);
+        }
+        if let Some(frame) = p.pace.take(false) {
+            p.show(frame, None);
+        }
+        None
     }
 
     /// Lets the swap chain and what presents with it go, once everything
@@ -15162,6 +15215,7 @@ impl Host {
                 tearing,
                 presents_tearing: tearing,
                 present_refused: false,
+                pace: pace::Pace::default(),
             })
         }
     }
