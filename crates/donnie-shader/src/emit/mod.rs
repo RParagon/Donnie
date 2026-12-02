@@ -1034,7 +1034,7 @@ fn emit_strict(
         let water_portals = std::env::var_os("DONNIE_WATER_VOLUME_PORTALS").is_some_and(|v| v == "1")
             && c.digest == [0x4f, 0xa5, 0x83, 0x20, 0xd7, 0x61, 0xbf, 0x55, 0x81, 0x20, 0xf9, 0x2c, 0x19, 0xd3, 0x84, 0xaa]
             && threads == 64;
-        let wide_on = WIDE_FALLBACK.get() || wide_option.as_ref().map_or(scene_kernel || water_portals || EXACT_WIDE.contains(&c.digest), |v| v == "1");
+        let wide_on = WIDE_FALLBACK.get() || wide_option.as_ref().map_or(scene_kernel || water_portals || exact_wide(&c.digest), |v| v == "1");
         if std::env::var_os("DONNIE_WAVE_WHY").is_some() {
             eprintln!("WAVE64-DIGEST {:02x?}", c.digest);
         }
@@ -1553,7 +1553,9 @@ fn fold_named(c: &Container) -> bool {
         })
     };
     let only = ONLY.get_or_init(|| texts("DONNIE_WAVE_FOLDED_ONLY"));
-    let skip = SKIP.get_or_init(|| texts("DONNIE_WAVE_FOLDED_SKIP"));
+    let skip = SKIP.get_or_init(|| {
+        texts("DONNIE_WAVE_FOLDED_SKIP").or_else(|| Some(UNFOLDED_BY_DEFAULT.iter().map(|t| t.to_string()).collect()))
+    });
     only.as_ref().is_none_or(holds) && !skip.as_ref().is_some_and(holds)
 }
 
@@ -4967,7 +4969,7 @@ fn exact_elsewhere(digest: &[u8; 16]) -> bool {
     if *OFF.get_or_init(|| std::env::var_os("DONNIE_WATER_LOCAL").is_some_and(|v| v == "1")) {
         return false;
     }
-    EXACT_WIDE.contains(digest) || matches!(
+    exact_wide(digest) || matches!(
         digest,
         // `tiled_lighting:CS_MaterialTilesInitial`: each half of a tile listed it by its own
         // pixels' materials; tiles came out of the lists and were never lit (black blocks in
@@ -5000,6 +5002,32 @@ fn loops_whole(digest: &[u8; 16]) -> bool {
 /// result for the whole console wave taken by halves is two half-wave results: tile and
 /// culling lists that drop entries, shadow masks and light clusters by halves.
 /// `DONNIE_WATER_LOCAL=1`: by halves, as before.
+/// [`EXACT_WIDE`], menos o atlas de luz das partículas
+/// (`ptx_prerender:ptfx_CS_lightAtlas_Sprite` e `_Trail`) a menos que
+/// `DONNIE_LIGHT_ATLAS_WIDE=1`. Foram esses dois que perderam a placa na forma de ramos de
+/// onda inteira (runs 121-124), e a lista os tinha posto de volta nela. São laços de luz em
+/// clusters: a onda junta (min/max, OR das máscaras) e percorre os bits; toda operação de
+/// onda é uma união, então cada metade de 32 fazendo a sua (`local waves`) dá a cada lane as
+/// mesmas luzes: exato, sem LDS e sem barreira. Também não são dobrados por padrão
+/// (`fold_named`): dobrados passam de 255 VGPRs numa NVIDIA e transbordam, 13 a 124 ms de
+/// placa por quadro numa RTX 5070. Portado de Darner (tyr0nsur/Darner,
+/// `crates/darner-shader/src/emit/mod.rs` `UNFOLDED_BY_DEFAULT`), GPL-3.0.
+fn exact_wide(digest: &[u8; 16]) -> bool {
+    static WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let atlas_wide = *WIDE.get_or_init(|| std::env::var_os("DONNIE_LIGHT_ATLAS_WIDE").is_some_and(|v| v == "1"));
+    EXACT_WIDE.contains(digest) && (atlas_wide || !LIGHT_ATLAS.contains(digest))
+}
+
+/// `ptx_prerender:ptfx_CS_lightAtlas_Trail` e `_Sprite` ([`exact_wide`]).
+const LIGHT_ATLAS: [[u8; 16]; 2] = [
+    [0xcb, 0xa7, 0x9e, 0xd7, 0xe1, 0xb4, 0xe5, 0x27, 0x3f, 0xa4, 0x89, 0x5a, 0x50, 0x2c, 0xef, 0x0a],
+    [0x92, 0x32, 0x87, 0x56, 0x09, 0x1f, 0x4d, 0xd7, 0x62, 0x49, 0x4d, 0xc0, 0x7e, 0x8d, 0x80, 0xac],
+];
+
+/// Os textos que `fold_named` deixa de dobrar sem `DONNIE_WAVE_FOLDED_SKIP` ([`exact_wide`];
+/// `DONNIE_WAVE_FOLDED_SKIP=` vazio: nenhum). De Darner, GPL-3.0.
+const UNFOLDED_BY_DEFAULT: &[&str] = &["lightAtlas"];
+
 const EXACT_WIDE: &[[u8; 16]] = &[
     // `DistantObjects:CS_HorizonVehicleLightCulling` (wave-wide branches)
     [0x8d, 0x4b, 0xef, 0xcc, 0xef, 0x09, 0x89, 0xda, 0x2a, 0x93, 0x13, 0xb1, 0xd8, 0xf5, 0x6d, 0xe7],
