@@ -791,7 +791,47 @@ fn sweep() {
     crate::pipeline::trim_library();
     crate::shadow::let_go_idle();
     crate::texture::let_go_idle();
-    crate::resource::let_go_idle();
+    textures_let_go();
+}
+
+/// A busca de cópias de texturas para soltar ([`crate::resource::let_go_idle`])
+/// numa thread própria: na thread que envia ela custava em média 18 ms por
+/// busca e até 1,5 s (um PC de 16 GB, 25.000 cópias), tudo tempo de quadro.
+/// Ela decide por tempo ocioso e por quem segura uma cópia, não por qual
+/// thread pergunta, e um flush pedido já está feito na busca seguinte. Uma
+/// busca ainda em curso quando vence a próxima não é dobrada. A remoção
+/// pelos slots (`DONNIE_SLOT_EVICT`), que anula descritores, continua na
+/// thread que envia, antes do envio, com o que a última busca deixou
+/// ([`crate::resource::slot_pass_due`]). `DONNIE_SWEEP_THREAD=0`: como antes.
+/// Do Darner (trustno1-coder e contribuidores, tyr0nsur/Darner,
+/// `DARNER_SWEEP_THREAD`, GPL-3.0).
+fn textures_let_go() {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("DONNIE_SWEEP_THREAD").is_none_or(|v| v != "0")) {
+        crate::resource::let_go_idle();
+        return;
+    }
+    crate::resource::slot_pass_due();
+    static WAKE: OnceLock<Option<std::sync::mpsc::SyncSender<()>>> = OnceLock::new();
+    let wake = WAKE.get_or_init(|| {
+        let (send, take) = std::sync::mpsc::sync_channel::<()>(1);
+        std::thread::Builder::new()
+            .name("donnie-texture-sweep".into())
+            .spawn(move || {
+                while take.recv().is_ok() {
+                    crate::resource::let_go_idle_aside();
+                }
+            })
+            .ok()
+            .map(|_| send)
+    });
+    match wake {
+        // Cheio: uma busca já está pedida.
+        Some(send) => {
+            let _ = send.try_send(());
+        }
+        None => crate::resource::let_go_idle(),
+    }
 }
 
 /// Once a second at info: the process's committed memory and the card's

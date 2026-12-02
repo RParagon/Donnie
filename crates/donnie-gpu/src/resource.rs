@@ -2932,16 +2932,75 @@ fn soft_keep(filled: u64, soft: u64, kept: (u64, u64)) -> (u64, u64) {
 /// it; a thread that asked for it and has not yet recorded its use (which
 /// makes the list or the slot hold it) is protected by that idle time alone.
 /// Every caller uses it at once, within the title's call.
-/// Called before a submission starts, by the thread that submits.
+/// Called before a submission starts, by the thread that submits; or, as
+/// [`let_go_idle_aside`], by the sweep's own thread (`crate::host`,
+/// `DONNIE_SWEEP_THREAD`), with the slot eviction left for the thread that
+/// submits.
 /// `DONNIE_TEXTURE_SWEEP=0` lets nothing go.
 #[cfg(windows)]
 pub(crate) fn let_go_idle() {
+    if let Some(pass) = let_go_idle_copies() {
+        slot_pass(pass);
+    }
+}
+
+/// Seus quadros de [`slot_evict`] e do fim de [`let_go_idle`], para a parte
+/// que fica na thread que envia quando a busca roda numa thread própria.
+#[cfg(windows)]
+pub(crate) struct SlotPass {
+    memory: Option<[u64; 4]>,
+    slot_idle_ms: u64,
+    flush: u8,
+    went: u64,
+    bytes: u64,
+    first: Option<usize>,
+}
+
+/// O fim de [`let_go_idle`] guardado por [`let_go_idle_aside`], para a
+/// thread que envia ([`slot_pass_due`]); o mais novo vale, salvo um que
+/// leva um flush pedido (F7/F8), que não se perde.
+#[cfg(windows)]
+static SLOT_PASS: std::sync::Mutex<Option<SlotPass>> = std::sync::Mutex::new(None);
+
+/// [`let_go_idle`] numa thread que não a que envia: solta as cópias que
+/// nada segura (cada uma decidida sob o lock dela e aposentada atrás dos
+/// envios em curso por [`crate::host::retire`], a mesma regra de qualquer
+/// thread), e guarda a remoção pelos slots ([`slot_evict`]) para a thread
+/// que envia, no próximo varrer: ela anula slots de descritores, o que só é
+/// seguro com a placa parada antes de um envio. A ideia de tirar a busca da
+/// thread que envia vem do Darner (trustno1-coder e contribuidores,
+/// tyr0nsur/Darner, `DARNER_SWEEP_THREAD`, GPL-3.0); a divisão com os slots
+/// é nossa, porque aqui a remoção pelos slots está dentro da busca.
+#[cfg(windows)]
+pub(crate) fn let_go_idle_aside() {
+    let Some(pass) = let_go_idle_copies() else { return };
+    let mut due = SLOT_PASS.lock().unwrap_or_else(|e| e.into_inner());
+    if due.as_ref().is_none_or(|old| old.flush <= pass.flush) {
+        *due = Some(pass);
+    }
+}
+
+/// A parte de [`let_go_idle_aside`] que fica para a thread que envia, se
+/// houver uma guardada. Antes de um envio, pela thread que envia.
+#[cfg(windows)]
+pub(crate) fn slot_pass_due() {
+    let pass = SLOT_PASS.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(pass) = pass {
+        slot_pass(pass);
+    }
+}
+
+#[cfg(windows)]
+const IDLE_FRAMES: u64 = 4;
+
+/// [`let_go_idle`] até a remoção pelos slots, que fica para [`slot_pass`].
+#[cfg(windows)]
+fn let_go_idle_copies() -> Option<SlotPass> {
     use std::sync::atomic::Ordering::Relaxed;
-    const IDLE_FRAMES: u64 = 4;
     let flush = FLUSH_ASKED.swap(0, Relaxed);
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*ON.get_or_init(|| std::env::var_os("DONNIE_TEXTURE_SWEEP").is_none_or(|v| v != "0")) {
-        return;
+        return None;
     }
     // Copies replaced by ones with more levels, as any let go.
     {
@@ -3244,9 +3303,17 @@ pub(crate) fn let_go_idle() {
     SWEPT_US[0].fetch_add(1, Relaxed);
     SWEPT_US[1].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
     SWEPT_US[2].fetch_max(began.elapsed().as_micros() as u64, Relaxed);
+    let slot_idle_ms = if flush != 0 { flush_idle_ms(flush).1 } else { card_rule.0 };
+    Some(SlotPass { memory, slot_idle_ms, flush, went, bytes, first })
+}
+
+/// O fim de [`let_go_idle`]: a remoção pelos slots, o resto de um flush
+/// (F7/F8) e as linhas do log. Pela thread que envia, antes de um envio.
+#[cfg(windows)]
+fn slot_pass(pass: SlotPass) {
+    let SlotPass { memory, slot_idle_ms, flush, went, bytes, first } = pass;
     // Memory stack by skornuta (skornuta/sixmoon-memory-stack 57fb136,
     // GPL-3.0): `DONNIE_SLOT_EVICT=1`; without it, nothing.
-    let slot_idle_ms = if flush != 0 { flush_idle_ms(flush).1 } else { card_rule.0 };
     let (slot_went, slot_bytes) = slot_evict(memory, slot_idle_ms, IDLE_FRAMES, flush);
     if flush == FLUSH_HARD {
         let (staged, staged_bytes) = crate::texture::let_go_staging(flush_idle_ms(flush).0);
