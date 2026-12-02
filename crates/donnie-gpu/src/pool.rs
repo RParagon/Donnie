@@ -501,7 +501,6 @@ impl<B: Clone> Pool<B> {
         }
     }
 
-    #[cfg(any(test, feature = "diagnostics"))]
     fn blocks(&self) -> usize {
         self.blocks.iter().flatten().count()
     }
@@ -844,6 +843,49 @@ impl Drop for StagingPiece {
 
 /// `bytes` of upload memory, all zeros: the buffer it lies in, where in
 /// that buffer, and its mapping. `None`: not pooled.
+/// Teto dos blocos de staging (memória de upload, NON_LOCAL: a parte da RAM
+/// que o Windows dá à placa) para texturas buscadas adiante, quando o
+/// orçamento compartilhado é de 8,5 GiB ou menos (um PC de 16 GB de RAM): 512
+/// MiB. Sem ele, blocos de 64 MiB enchiam os ~7,5 GiB desse orçamento ao entrar
+/// no mundo e vinha E_OUTOFMEMORY (0x8007000E). Os blocos que já existem
+/// continuam sendo reusados. `DONNIE_STAGING_MAX_MB=<n>` dá outro teto em
+/// qualquer PC; 0 desliga. (Porte de eikkapine/jaxe pool.rs
+/// `staging_nonlocal_cap_bytes`, GPL-3.0.)
+fn staging_nonlocal_cap(shared_budget: u64) -> u64 {
+    static ASKED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| std::env::var("DONNIE_STAGING_MAX_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()));
+    staging_nonlocal_cap_for(asked, shared_budget)
+}
+
+/// [`staging_nonlocal_cap`] com o valor pedido como parâmetro, para os testes.
+fn staging_nonlocal_cap_for(asked_mb: Option<u64>, shared_budget: u64) -> u64 {
+    const EIGHT_HALF_GIB: u64 = (8 << 30) + (512 << 20);
+    match asked_mb {
+        Some(0) => u64::MAX,
+        Some(mb) => mb << 20,
+        None if shared_budget > 0 && shared_budget <= EIGHT_HALF_GIB => 512 << 20,
+        None => u64::MAX,
+    }
+}
+
+/// Se um bloco novo de staging para uma textura buscada adiante esperaria:
+/// no teto de [`staging_nonlocal_cap`] ou com a memória compartilhada a 72 %
+/// do orçamento ou mais. (eikkapine/jaxe pool.rs, GPL-3.0.)
+/// [`staging_block_waits`] agora, com o orçamento compartilhado e os blocos de
+/// staging de agora; falso sem teto. Também para a cópia de upload própria que
+/// `crate::texture` faria em vez do bloco (a mesma memória).
+pub(crate) fn staging_nonlocal_full(host: &crate::host::Host) -> bool {
+    let Some([_, _, s_budget, s_used]) = host.video_memory() else { return false };
+    let cap = staging_nonlocal_cap(s_budget);
+    cap != u64::MAX && staging_block_waits(lock(&STAGING).blocks() as u64, cap, s_budget, s_used)
+}
+
+fn staging_block_waits(blocks: u64, cap: u64, shared_budget: u64, shared_used: u64) -> bool {
+    let at_cap = (blocks + 1).saturating_mul(BLOCK) > cap;
+    let over_shared = shared_budget > 0 && u128::from(shared_used + BLOCK) * 100 >= u128::from(shared_budget) * 72;
+    at_cap || over_shared
+}
+
 pub(crate) fn staging(host: &crate::host::Host, bytes: u64) -> Option<(StagingPiece, ID3D12Resource, u64, *mut u8)> {
     if !staging_on() {
         return None;
@@ -856,6 +898,12 @@ pub(crate) fn staging(host: &crate::host::Host, bytes: u64) -> Option<(StagingPi
         // immediately and would otherwise read uninitialized/reused VRAM.
         let speculative = crate::texture::PICKING.get().is_some() && !crate::texture::BAKING.get();
         if speculative && !crate::residency::allow_staging_growth(false) {
+            return BlockGrowth::Deferred;
+        }
+        // (A parte da RAM que a placa pode usar, para as buscadas adiante:
+        // [`staging_block_waits`]. `DONNIE_STAGING_MAX_MB=0` desliga.)
+        if speculative && staging_nonlocal_full(host) {
+            crate::residency::note_staging_deferred();
             return BlockGrowth::Deferred;
         }
         let made = host.upload_buffer(BLOCK).map(|(buffer, data)| {
@@ -1400,6 +1448,22 @@ pub(crate) fn cpu_buffer(device: &ID3D12Device, kind: CpuBuffer, size: u64) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O teto de staging só vem com um orçamento compartilhado de PC de 16 GB,
+    /// ou pedido; com ele, o bloco espera no teto ou a 72 % da memória.
+    #[test]
+    fn the_staging_cap_follows_the_shared_budget() {
+        let gib = 1u64 << 30;
+        assert_eq!(staging_nonlocal_cap_for(None, 7 * gib + gib / 2), 512 << 20);
+        assert_eq!(staging_nonlocal_cap_for(None, 16 * gib), u64::MAX);
+        assert_eq!(staging_nonlocal_cap_for(None, 0), u64::MAX);
+        assert_eq!(staging_nonlocal_cap_for(Some(0), 7 * gib), u64::MAX);
+        assert_eq!(staging_nonlocal_cap_for(Some(256), 16 * gib), 256 << 20);
+        let cap = 512 << 20;
+        assert!(!staging_block_waits(6, cap, 8 * gib, 2 * gib));
+        assert!(staging_block_waits(8, cap, 8 * gib, 2 * gib), "no teto");
+        assert!(staging_block_waits(0, cap, 8 * gib, 6 * gib), "72 % da memória compartilhada");
+    }
 
     /// What size of buffer is cut from a block, and the piece it takes.
     #[test]

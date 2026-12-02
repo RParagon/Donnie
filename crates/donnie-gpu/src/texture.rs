@@ -3055,8 +3055,11 @@ fn staging(resource: This, copy: &crate::resource::HostTexture, first: u32) -> O
         Some((piece, buffer, base, data)) => (Some(piece), buffer, base, data),
         None => {
             let speculative = PICKING.get().is_some() && !BAKING.get();
+            // (Nem buffer próprio quando o bloco esperou pela memória
+            // compartilhada: é a mesma memória. `crate::pool::staging_nonlocal_full`.)
             if crate::residency::upload_refused()
                 || (speculative && !crate::residency::allow_staging_growth(false))
+                || (speculative && crate::pool::staging_nonlocal_full(host))
             {
                 crate::residency::note_staging_deferred();
                 return None;
