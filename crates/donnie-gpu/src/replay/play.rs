@@ -38,6 +38,9 @@ mod upcopies;
 /// The name of the argument clamp's pipeline, by which its passes are
 /// recognised.
 pub const CLAMP: &str = "donnie: argument clamp";
+/// O nome do clamp de dispatches em partes (`crate::indirect::bound_split`),
+/// que escreve um registro por parte: não é um clamp de um registro ([`CLAMP`]).
+pub const CLAMP_PARTS: &str = "donnie: argument clamp in parts";
 /// The name of the pipeline that compares and hashes card buffers.
 pub const COMPARE: &str = "donnie: card compare";
 /// The name of the batched card compare/hash pipeline.

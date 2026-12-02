@@ -47,7 +47,7 @@ pub(crate) fn counts() -> (u64, u64) {
 /// `DONNIE_HDR_CLAMP=0`, `DONNIE_SAMPLED_MARKS=1` or `DONNIE_DEFRAG=0` still
 /// were. The other switches the translator reads are in the key another way or
 /// change no translation: the tests check each of them.
-const KEYED: [&str; 54] = [
+const KEYED: [&str; 55] = [
     "DONNIE_WAVE_WIDE",
     "DONNIE_WATER_VOLUME_PORTALS",
     "DONNIE_WAVE_DEEP_SKIPS",
@@ -102,6 +102,7 @@ const KEYED: [&str; 54] = [
     "DONNIE_WATER_LOCAL",
     "DONNIE_SPILL_FORWARD",
     "DONNIE_LANE_ARRAYS",
+    "DONNIE_SPLIT_DISPATCH",
 ];
 
 /// What identifies a translation beside its container: the translator
@@ -402,7 +403,16 @@ fn shader_variant_as(container: &[u8], link: Option<MeshLink<'_>>, masked: bool)
             Some(MeshLink::Mesh(pixel)) => emit::link_mesh(c, *pixel),
         };
         emit::with_program(&hash[..16], || {
+            let _ = emit::take_no_room();
             let out = if masked { emit::with_pixel_mask(run) } else { run() };
+            // Dito uma vez por programa: ele é traduzido uma vez.
+            if emit::take_no_room() {
+                tracing::warn!(
+                    program = &hash[..16],
+                    "DONNIE_SPLIT_DISPATCH: a assinatura raiz do programa não tem lugar para o número do seu primeiro grupo; \
+                     seus dispatches de mais de 65.535 grupos em x são cortados, como sem o interruptor"
+                );
+            }
             // (The programs still held to their header's LDS size, to find the face ones
             // missing from the exempt list.)
             #[cfg(feature = "diagnostics")]

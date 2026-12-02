@@ -118,7 +118,9 @@ enum Stop {
 }
 
 pub(crate) fn lower(parts: &Parts) -> Result<Lowered, ShaderError> {
-    lower_counted(parts, counted_in_threads(parts))
+    // Com o primeiro grupo de um dispatch em partes onde o programa o pede
+    // (`first_group`, `DONNIE_SPLIT_DISPATCH`).
+    super::first_group::lower(parts, counted_in_threads(parts))
 }
 
 /// `DONNIE_NAN_SCRUB=1` (off by default): see `Lower::scrub_nan`. Ported
@@ -2728,7 +2730,17 @@ impl<'a> Lower<'a> {
             // host's value can be.
             Input::FrontFace => (13, 0),
             Input::ThreadIdInGroup(c) => return self.thread_id(c),
-            Input::GroupId(c) => return self.compute_id("groupId.i32", 94, c),
+            Input::GroupId(c) => {
+                let id = self.compute_id("groupId.i32", 94, c);
+                if !super::first_group::takes_base(self.x) {
+                    return id;
+                }
+                // Num dispatch que o host roda em partes de até 65.535 grupos, o
+                // número do primeiro grupo da parte (`first_group`; 0 fora dele).
+                let base = self.host_word(RootType::Other(super::first_group::USER_GROUP_BASE), 0, 0);
+                let Val::I32(id) = id else { unreachable!() };
+                return Val::I32(self.s.m.bin(self.s.entry, Bin::Add, id, base));
+            }
             Input::GroupInfo => return Val::Missing("the thread-group info SGPR"),
             Input::MeshGroup => {
                 let Val::I32(g) = self.compute_id("groupId.i32", 94, 0) else {

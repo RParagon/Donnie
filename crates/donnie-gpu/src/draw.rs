@@ -2331,6 +2331,11 @@ impl State {
         if kind == donnie_shader::emit::USER_DISPATCH_THREADS_X {
             return 0;
         }
+        // O primeiro grupo de um dispatch rodado inteiro; um em partes põe o
+        // de cada parte (`group_base`).
+        if kind == donnie_shader::emit::USER_GROUP_BASE {
+            return 0;
+        }
         if kind == USER_ROOT_ADDRESS || kind == USER_ROOT_ADDRESS + 1 {
             return match self.roots_ref(compute).get(usize::from(slot)) {
                 Some(&Root::View(address)) if kind == USER_ROOT_ADDRESS => address as u32,
@@ -4766,8 +4771,26 @@ impl State {
             }
         }
         note_defrag(p, Some(u64::from(x) * u64::from(y) * u64::from(z)));
-        // SAFETY: an open list with everything set.
-        unsafe { list.list.Dispatch(x, y, z) };
+        match group_base(p) {
+            Some((param, dword)) if x > crate::indirect::PART => {
+                // Mais grupos em x do que o host roda num dispatch: em partes,
+                // cada uma com o número do seu primeiro grupo (Whiplash-NVIDIA,
+                // GPL-3.0).
+                // SAFETY: an open list with everything set; the parameter
+                // and dword are the pipeline's.
+                unsafe {
+                    let mut first = 0u32;
+                    while first < x {
+                        list.list.SetComputeRoot32BitConstant(param, first, dword);
+                        list.list.Dispatch((x - first).min(crate::indirect::PART), y, z);
+                        first = first.saturating_add(crate::indirect::PART);
+                    }
+                    list.list.SetComputeRoot32BitConstant(param, 0, dword);
+                }
+            }
+            // SAFETY: an open list with everything set.
+            _ => unsafe { list.list.Dispatch(x, y, z) },
+        }
         #[cfg(feature = "diagnostics")]
         crate::capture::snap_after(&list.list, &p.name);
         if crate::barstat::on() {
@@ -6771,8 +6794,18 @@ impl State {
             why("mesh draws are switched off (DONNIE_MESH_TEST=skip)");
             return false;
         }
+        // Um dispatch que pode pedir mais grupos em x do que o host roda, de
+        // um programa que recebe o número do seu primeiro grupo: limitado
+        // sozinho em partes (`crate::indirect::bound_split`), não num lote.
+        let mut parts = if kind == DISPATCH && max == 1 && count.is_none() {
+            group_base(p)
+                .filter(|_| crate::indirect::parts_ready())
+                .and_then(|base| Some((base, host_signature(DISPATCH, crate::indirect::PART_BYTES as u32)?)))
+        } else {
+            None
+        };
         // One record without a count: clamped in a batch (`batches`).
-        let batch = if batches() > 0 && max == 1 && count.is_none() {
+        let batch = if parts.is_none() && batches() > 0 && max == 1 && count.is_none() {
             args.refresh(list, arguments, len);
             self.batched(list, &args, (arguments, len), kind)
         } else {
@@ -6842,7 +6875,14 @@ impl State {
                 // More than the record asked for: a window clamped ahead,
                 // whose unfilled slots must not spend the list's budget.
                 let wait = self.wait_needed(list);
-                let bounded = if windowed && records > 1 {
+                let bounded = if parts.is_some() {
+                    let (bounded, split) =
+                        crate::indirect::bound_split(list, (&args.buffer, offset), (kind, step, records), wait).unzip();
+                    if split != Some(true) {
+                        parts = None;
+                    }
+                    bounded
+                } else if windowed && records > 1 {
                     crate::indirect::bound_ahead(list, (&args.buffer, offset), (kind, step, records), wait)
                 } else {
                     crate::indirect::bound(list, (&args.buffer, offset), count_arg, (kind, step, records), wait)
@@ -6876,7 +6916,9 @@ impl State {
             kind,
             pipeline: p.pso.as_raw() as usize,
             single: max == 1 && count.is_none(),
-            alone: crate::pipeline::is_builder(self.pipeline as This) || kind == MESH && mesh_test() == 2,
+            alone: parts.is_some()
+                || crate::pipeline::is_builder(self.pipeline as This)
+                || kind == MESH && mesh_test() == 2,
             clamped,
             epoch: list.epoch(),
             buffer: bounded.as_raw() as usize,
@@ -6964,14 +7006,19 @@ impl State {
                 // SAFETY: an open list with everything set; the scratch buffer and
                 // host copies are kept alive by the list, and the signature is cached.
                 unsafe {
-                    list.list.ExecuteIndirect(
-                        signature,
-                        max,
-                        &bounded,
-                        at,
-                        counter.as_ref().map(|(s, _)| &s.buffer),
-                        counter.as_ref().map_or(0, |(s, at)| s.offset(*at)),
-                    )
+                    match &parts {
+                        Some(((param, dword), part_sig)) => {
+                            crate::indirect::execute_parts(&list.list, part_sig, &bounded, (*param, *dword), crate::indirect::split());
+                        }
+                        None => list.list.ExecuteIndirect(
+                            signature,
+                            max,
+                            &bounded,
+                            at,
+                            counter.as_ref().map(|(s, _)| &s.buffer),
+                            counter.as_ref().map_or(0, |(s, at)| s.offset(*at)),
+                        ),
+                    }
                 };
                 if kind == MESH {
                     self.mesh_scissor(list, false);
@@ -7080,6 +7127,17 @@ fn thread_dimensions() -> bool {
 /// The groups of `size` threads that hold `threads`.
 fn dispatch_groups(threads: [u32; 3], size: [u32; 3]) -> [u32; 3] {
     std::array::from_fn(|i| threads[i].div_ceil(size[i]))
+}
+
+/// Onde o programa de um pipeline de compute recebe o número do seu primeiro
+/// grupo (`donnie_shader::emit::USER_GROUP_BASE`), enquanto o host roda
+/// dispatches em partes (`crate::indirect::splits`): o parâmetro raiz e a
+/// palavra nele. `None` com o interruptor desligado.
+fn group_base(p: &HostPipeline) -> Option<(u32, u32)> {
+    if !crate::indirect::splits() {
+        return None;
+    }
+    compute_word(p, donnie_shader::emit::USER_GROUP_BASE)
 }
 
 /// Where a compute pipeline's user data has a word the host computes: the
