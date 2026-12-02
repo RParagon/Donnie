@@ -1,5 +1,8 @@
 # Novidades do Donnie
 
+## Próxima versão
+- F1 > VELOCIDADE > "Comparar na placa de (KB)": agora vai de 64 a 65536. Valores maiores deixam mais buffers na memória do PC (mais trabalho do processador, menos memória de vídeo), para testar quanto a CPU segura.
+
 ## 0.1.0 (beta 1)
 O primeiro Donnie: a base do sixmoon 1.1.7 com o melhor dos outros ports e as correções que os dados do Launcher do Rafa apontaram. Cada mudança pode ser desligada por uma variável `DONNIE_*` (está entre parênteses).
 
