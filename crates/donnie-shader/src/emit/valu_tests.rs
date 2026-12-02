@@ -2827,3 +2827,27 @@ fn sdwa_16bit_dst_unused_sext_sign_extends_word0() {
 }
 
 mod cost_checks;
+
+/// `v_mad_legacy_f32` lê as fontes com subnormais zeradas, como o RDNA 2:
+/// um fator subnormal é um zero e o produto é +0 seja o outro o que for (um
+/// infinito ou um NaN também). No PC, subnormal vezes infinito dava
+/// infinito, que a limpeza de cores fazia pixel preto (`DONNIE_LEGACY_MAD`).
+/// Portado do Leila (tshadofr/Leila, engine/patches/0011, GPL-3.0).
+#[test]
+fn mad_legacy_takes_a_subnormal_factor_as_a_zero() {
+    let shader = build_valu_cs(&vop3(0x140, 0, vgpr(1), vgpr(2), vgpr(3)));
+    let tiny = f32::from_bits(1);
+    let cases: [([f32; 3], f32); 6] = [
+        ([tiny, f32::INFINITY, 2.0], 2.0),
+        ([-tiny, f32::NAN, 2.0], 2.0),
+        ([f32::INFINITY, tiny, -1.0], -1.0),
+        ([0.0, f32::INFINITY, 0.5], 0.5),
+        ([3.0, 4.0, 1.0], 13.0),
+        ([-1.5, 2.0, 0.25], -2.75),
+    ];
+    let inputs: Vec<[u32; 4]> = cases.iter().map(|([a, b, c], _)| [a.to_bits(), b.to_bits(), c.to_bits(), 0]).collect();
+    run_cases(&shader, &inputs, |backend, i, _, got| {
+        let (sources, want) = cases[i];
+        assert_eq!(f32::from_bits(got), want, "{backend}: mad_legacy{sources:?}");
+    });
+}
