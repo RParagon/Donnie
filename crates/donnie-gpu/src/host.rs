@@ -1183,6 +1183,16 @@ fn private_bytes() -> u64 {
 /// draws nothing at seconds per frame.
 static ON_FAILURE: OnceLock<fn(&str) -> !> = OnceLock::new();
 
+/// `DONNIE_TEST_CLOSE_FAIL=n` (testes da recuperação de
+/// [`HostList::close_empty_after_failure`]): cada n-ésima lista que fechou é
+/// tratada como uma que não fechou. Do Darner (tyr0nsur/Darner, GPL-3.0).
+fn test_close_fail() -> bool {
+    static EVERY: OnceLock<u32> = OnceLock::new();
+    static CLOSES: AtomicU32 = AtomicU32::new(0);
+    let every = *EVERY.get_or_init(|| std::env::var("DONNIE_TEST_CLOSE_FAIL").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+    every != 0 && (CLOSES.fetch_add(1, Ordering::Relaxed) + 1).is_multiple_of(every)
+}
+
 /// Sets what a host GPU failure does (the runtime's crash report).
 pub fn on_failure(report: fn(&str) -> !) {
     let _ = ON_FAILURE.set(report);
@@ -9838,11 +9848,59 @@ impl HostList {
             }
         }
         // SAFETY: our list.
-        if let Err(e) = unsafe { self.list.Close() } {
+        let closed = unsafe { self.list.Close() };
+        let closed = match closed {
+            Ok(()) if test_close_fail() => Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_INVALIDARG)),
+            other => other,
+        };
+        if let Err(e) = closed
+            && !self.close_empty_after_failure(&e)
+        {
+            if e.code() == windows::Win32::Foundation::E_OUTOFMEMORY {
+                fail(format_args!(
+                    "a host command list did not close ({e}): the PC ran out of memory (close other programs, or make the page file larger)"
+                ));
+            }
             fail(format_args!(
                 "a host command list did not close ({e}): a command recorded into it was invalid"
             ));
         }
+    }
+
+    /// Uma lista que o D3D12 recusou fechar (um comando inválido nela:
+    /// 0x80070057) encerrava a sessão. Ela nunca foi enviada, então é
+    /// reiniciada com o próprio alocador e fechada vazia: o trabalho dela fica
+    /// fora deste envio e o jogo continua (no pior caso, um quadro com algo
+    /// faltando em vez de um crash). `DONNIE_CLOSE_RECOVER=0` encerra como
+    /// antes; também encerra depois de 1000 listas assim na sessão, ou se nem
+    /// vazia ela fechar. Vem do Darner (trustno1-coder e contribuidores,
+    /// tyr0nsur/Darner, GPL-3.0; issues 4032 4035 4047 4081 3822 3987 deles).
+    fn close_empty_after_failure(&self, e: &windows::core::Error) -> bool {
+        static RECOVERED: AtomicU32 = AtomicU32::new(0);
+        if std::env::var_os("DONNIE_CLOSE_RECOVER").is_some_and(|v| v == "0") {
+            return false;
+        }
+        let n = RECOVERED.fetch_add(1, Ordering::Relaxed) + 1;
+        if n > 1000 {
+            return false;
+        }
+        let allocator = self.allocator.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the list was never submitted since it was last reset, and
+        // its allocator is the one it was recorded with.
+        let empty = unsafe { self.list.Reset(&allocator.0, None).and_then(|()| self.list.Close()) };
+        drop(allocator);
+        if let Err(again) = empty {
+            tracing::error!(error = %again, "a host command list that did not close could not be closed empty either");
+            return false;
+        }
+        if n <= 20 || n.is_power_of_two() {
+            tracing::error!(
+                error = %e,
+                lists_so_far = n,
+                "a host command list did not close: a command recorded into it was invalid; its work is left out of this submission and the game goes on (DONNIE_CLOSE_RECOVER=0 ends the run instead)"
+            );
+        }
+        true
     }
 
     /// `work` finds, on a thread of ours, refreshes that belong at this
