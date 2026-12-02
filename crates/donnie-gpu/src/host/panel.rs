@@ -415,23 +415,36 @@ fn paint(r: &Readout, history: &[Vec<f32>], height: u32) -> Canvas {
     let s = |v: f32| (v * k).round() as i32;
     let (w, h) = (s(600.0), s(400.0));
     let mut c = Canvas::new(w as u32, h as u32);
-    const BACK: Rgba = Rgba(16, 10, 32, 222);
-    const PINK: Rgba = Rgba(243, 93, 170, 255);
-    const WHITE: Rgba = Rgba(255, 255, 255, 255);
-    const DIM: Rgba = Rgba(190, 176, 214, 255);
-    const CYAN: Rgba = Rgba(120, 228, 255, 255);
-    const ORANGE: Rgba = Rgba(255, 172, 92, 255);
-    const RED: Rgba = Rgba(255, 96, 110, 255);
-    const VIOLET: Rgba = Rgba(176, 140, 255, 255);
-    const LINE: Rgba = Rgba(255, 255, 255, 36);
+    // The Donnie's colours (the brand's pink, orange and teal on its night blue).
+    const BACK: Rgba = Rgba(14, 11, 42, 226);
+    const BAND: Rgba = Rgba(24, 18, 64, 236);
+    const PINK: Rgba = Rgba(255, 47, 147, 255);
+    const WHITE: Rgba = Rgba(247, 243, 232, 255);
+    const DIM: Rgba = Rgba(178, 170, 214, 255);
+    const CYAN: Rgba = Rgba(36, 214, 197, 255);
+    const ORANGE: Rgba = Rgba(255, 138, 42, 255);
+    const RED: Rgba = Rgba(255, 70, 110, 255);
+    const VIOLET: Rgba = Rgba(150, 130, 255, 255);
+    const LINE: Rgba = Rgba(255, 255, 255, 30);
     let style = |face: Face, size: f32, colour: Rgba, align: Align| Style { face, size: s(size).max(9) as u32, colour, align, upper: false };
     c.rect(0, 0, w, h, BACK);
-    c.rect(0, 0, s(4.0).max(2), h, PINK);
-    let (left, right) = (s(22.0), w - s(18.0));
-    // The head: the name, and the frame rate big.
-    c.text("DONNIE", left, s(14.0), Style { upper: true, ..style(Face::Heading, 20.0, PINK, Align::Left) });
+    // The head on a lighter band, and the brand's stripe down the left: pink, then orange.
+    c.rect(0, 0, w, s(122.0), BAND);
+    let edge = s(6.0).max(3);
+    c.rect(0, 0, edge, h / 2, PINK);
+    c.rect(0, h / 2, edge, h - h / 2, ORANGE);
+    c.rect(edge, s(122.0), w - edge, s(2.0).max(1), PINK);
+    let (left, right) = (s(24.0), w - s(18.0));
+    // The head: the name, and the frame rate big in the colour of how it runs.
+    let (nw, _) = c.text("DONNIE", left, s(14.0), Style { upper: true, ..style(Face::Heading, 20.0, PINK, Align::Left) });
+    c.text(tr("Painel", "Panel", "Panel"), left + nw + s(8.0), s(14.0), Style { upper: true, ..style(Face::Heading, 20.0, ORANGE, Align::Left) });
     c.text(tr("F3 fecha", "F3 closes", "F3 cierra"), right, s(16.0), style(Face::Light, 14.0, DIM, Align::Right));
-    let rate = if r.fps < 20.0 { ORANGE } else { WHITE };
+    let rate = match r.fps {
+        f if f >= 55.0 => CYAN,
+        f if f >= 28.0 => WHITE,
+        f if f >= 18.0 => ORANGE,
+        _ => PINK,
+    };
     let (fw, _) = c.text(&format!("{:.1}", r.fps), left, s(40.0), style(Face::Heading, 52.0, rate, Align::Left));
     c.text(tr("FPS de verdade", "FPS rendered", "FPS reales"), left + fw + s(10.0), s(56.0), style(Face::Heading, 18.0, DIM, Align::Left));
     c.text(&format!("{:.1} ms {}", r.ms, tr("por quadro", "a frame", "por cuadro")), right, s(46.0), style(Face::Body, 15.0, WHITE, Align::Right));
@@ -446,12 +459,12 @@ fn paint(r: &Readout, history: &[Vec<f32>], height: u32) -> Canvas {
         ),
     };
     c.text(&fg.0, left, s(98.0), style(Face::Body, 16.0, fg.1, Align::Left));
-    c.hline(left, s(126.0), right - left, LINE);
     // Two columns of sections: a heading, then a label and its value a row.
     let col = (right - left - s(24.0)) / 2;
     let row = s(21.0);
     let section = |c: &mut Canvas, x: i32, y: &mut i32, title: &str, rows: &[(&str, String, Rgba)]| {
-        c.text(title, x, *y, Style { upper: true, ..style(Face::Heading, 14.0, PINK, Align::Left) });
+        c.rect(x, *y + s(4.0), s(3.0).max(2), s(12.0), ORANGE);
+        c.text(title, x + s(9.0), *y, Style { upper: true, ..style(Face::Heading, 14.0, PINK, Align::Left) });
         *y += s(20.0);
         for (label, value, colour) in rows {
             c.text(label, x, *y, style(Face::Light, 14.0, DIM, Align::Left));
@@ -493,14 +506,15 @@ fn paint(r: &Readout, history: &[Vec<f32>], height: u32) -> Canvas {
         (tr("Ainda dá para usar", "Commit left", "Aún disponible"), format!("{:.1} GB", r.commit_left), if r.commit_left < 4.0 { ORANGE } else { WHITE }),
     ]);
     // The last two minutes, newest on the right.
-    c.text(tr("Últimos 2 minutos", "Last 2 minutes", "Últimos 2 minutos"), x2, y2, Style { upper: true, ..style(Face::Heading, 14.0, PINK, Align::Left) });
+    c.rect(x2, y2 + s(4.0), s(3.0).max(2), s(12.0), ORANGE);
+    c.text(tr("Últimos 2 minutos", "Last 2 minutes", "Últimos 2 minutos"), x2 + s(9.0), y2, Style { upper: true, ..style(Face::Heading, 14.0, PINK, Align::Left) });
     y2 += s(20.0);
     let graphs: [(&str, Rgba); 4] = [("FPS", CYAN), ("CPU", PINK), ("RAM", ORANGE), ("VRAM", VIOLET)];
     let (gx, gw, gh) = (x2 + s(44.0), col - s(44.0), s(16.0));
     for (i, (name, colour)) in graphs.iter().enumerate() {
         let top = y2 + i as i32 * (gh + s(7.0));
         c.text(name, x2, top + gh / 2 - s(8.0), style(Face::Heading, 13.0, *colour, Align::Left));
-        c.rect(gx, top, gw, gh, Rgba(255, 255, 255, 14));
+        c.rect(gx, top, gw, gh, Rgba(255, 255, 255, 12));
         if let Some(samples) = history.get(i) {
             for x in 0..gw {
                 let back = (gw - 1 - x) as usize * samples.len().max(1) / gw.max(1) as usize;

@@ -1,6 +1,7 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- O painel de números (F3) também ganhou a cara do Donnie, com todos os números de antes: o cabeçalho "DONNIE PAINEL", a faixa rosa e laranja, os títulos com a marca laranja, o FPS grande na cor do desempenho e os gráficos dos últimos 2 minutos nas cores da marca.
 - O mostrador de FPS (F1 > SISTEMA > FPS no canto da tela) ganhou a cara do Donnie: a faixa rosa e laranja, "DONNIE" e o número com a cor do desempenho (verde-água de 55 para cima, branco de 28, laranja de 18, rosa abaixo), e a geração de quadros em verde-água.
 
 ## 0.1.1
