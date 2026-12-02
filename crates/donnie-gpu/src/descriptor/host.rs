@@ -5572,6 +5572,23 @@ impl HostHeap {
             } else {
                 make_twinned(&view, self.at(index), self.twin(index))
             };
+            // Uma textura para a qual a placa não teve memória
+            // (`crate::resource::retrying`): o slot não fica marcado como
+            // feito deste registro, para que o próximo pedido o faça de novo
+            // (DONNIE_TEXTURE_RETRY; do Whiplash-NVIDIA,
+            // whiplash/Whiplash-NVIDIA, GPL-3.0).
+            let retry = !later
+                && kept.is_none()
+                && match &view {
+                    View::Shader(resource, _) => crate::resource::retrying(*resource as crate::object::This),
+                    View::Placed(false, res, _) if res[0] != 1 => placed_texture(&view).is_some_and(
+                        |p| matches!(p, View::Shader(r, _) if crate::resource::retrying(r as crate::object::This)),
+                    ),
+                    _ => false,
+                };
+            if retry {
+                self.made.set(index, 0);
+            }
             let stand_in = if kept.is_none() && !self.sampler {
                 neutral_for(&view, self.at(index))
             } else {
@@ -5582,7 +5599,7 @@ impl HostHeap {
             }
             self.twin_made(index, kept.is_some() && twinned(&view));
             self.keep(index, kept.flatten().or(stand_in));
-            self.quick_is(index, if later { 0 } else { key });
+            self.quick_is(index, if later || retry { 0 } else { key });
             drop(held);
             self.unmake_stale(index, stale);
         }

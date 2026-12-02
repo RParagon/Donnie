@@ -4445,6 +4445,14 @@ impl State {
                 served = false;
                 break;
             }
+            // Sem cópia porque a placa não teve memória e ela será pedida de
+            // novo (DONNIE_TEXTURE_RETRY): o slot espera o próximo quadro em
+            // vez de ficar dado como sem nada (do Whiplash-NVIDIA,
+            // whiplash/Whiplash-NVIDIA, GPL-3.0).
+            if texture.is_none() && crate::resource::retrying(resource) {
+                tells.tell(index, write, Told::Held(frame + 1));
+                continue;
+            }
             let title_fills = rest(6, || texture.is_some_and(crate::texture::title_written));
             if !title_fills {
                 at_once(true);
