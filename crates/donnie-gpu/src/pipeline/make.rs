@@ -32,6 +32,8 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 use super::Shader;
 use super::host::{GraphicsState, HostPipeline};
 
+mod guard;
+
 /// What a host pipeline is made from, and the host pipeline once made.
 pub(crate) struct Pending {
     shaders: Vec<Arc<Shader>>,
@@ -390,6 +392,13 @@ impl Pending {
 
     fn make(&self) {
         self.make_with(|| {
+            if guard::is_bad_key(&self.key) {
+                static SAID: AtomicU64 = AtomicU64::new(0);
+                if SAID.fetch_add(1, Ordering::Relaxed) < 8 {
+                    tracing::warn!(key = self.key, shaders = ?self.shaders, "not made: the driver's compiler crashed on it in an earlier run (warm-bad.txt, DONNIE_COMPILER_GUARD)");
+                }
+                return None;
+            }
             let began = Instant::now();
             let made = HostPipeline::new(&self.shaders, self.graphics.as_deref());
             super::library::note_time(&self.key, began.elapsed().as_millis() as u64);
@@ -399,7 +408,9 @@ impl Pending {
 
     fn make_with(&self, build: impl FnOnce() -> Option<HostPipeline>) {
         {
-            let _one = self.building.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(_one) = self.building_lock() else {
+                return;
+            };
             if self.made.get().is_none() {
                 crate::memguard::take_deferred();
                 // A failed translation must complete this queue entry and wake its waiters:
@@ -420,6 +431,31 @@ impl Pending {
         let (lock, done) = &DONE;
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         done.notify_all();
+    }
+}
+
+impl Pending {
+    /// A vez de montar este pipeline. Com a guarda do compilador ligada, uma
+    /// thread em que o driver caiu fica parada para sempre com essa vez na mão
+    /// ([`guard`]): quem espera não trava nela, olha de tempos em tempos se o
+    /// pipeline já tem resposta (a vigia dá `None`) e então desiste (`None`).
+    fn building_lock(&self) -> Option<std::sync::MutexGuard<'_, ()>> {
+        if !guard::on() {
+            return Some(self.building.lock().unwrap_or_else(|e| e.into_inner()));
+        }
+        loop {
+            match self.building.try_lock() {
+                Ok(held) => return Some(held),
+                Err(std::sync::TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) => {}
+            }
+            let (lock, done) = &DONE;
+            let held = lock.lock().unwrap_or_else(|e| e.into_inner());
+            if self.made.get().is_some() {
+                return None;
+            }
+            let _ = done.wait_timeout(held, Duration::from_millis(5)).unwrap_or_else(|e| e.into_inner());
+        }
     }
 }
 
@@ -1628,89 +1664,11 @@ fn workers() -> bool {
             QUEUE.lock().unwrap_or_else(|e| e.into_inner()).early_compute_cap = cap;
         }
         let screens = if screens_first() { SCREEN_WORKERS } else { 0 };
+        guard::start();
         for i in 0..workers + screens + asked_workers() {
             let screens_only = (workers..workers + screens).contains(&i);
             let asked_only = i >= workers + screens;
-            let spawned = std::thread::Builder::new()
-                .name(format!("donnie-pipelines-{i}"))
-                .stack_size(worker_stack())
-                .spawn(move || {
-                    use windows_sys::Win32::System::Threading::{
-                        GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_NORMAL,
-                    };
-                    // Below the title's own threads (loading, recording),
-                    // and the streaming one, which is below normal itself
-                    // (`DONNIE_PIPELINE_LOWEST=0`: level with it, as before),
-                    // except while a draw waits ([`boost`]).
-                    if !screens_only {
-                        crate::cores::keep_off_the_frames_cores("donnie-pipelines");
-                    }
-                    // A worker for what draws wait on alone is never at the
-                    // lowest: its maker word says so, as a screen worker's does.
-                    let not_lowest = screens_only || asked_only;
-                    let base = base_priority(not_lowest);
-                    // SAFETY: plain calls on our own thread.
-                    let me = unsafe { u64::from(GetCurrentThreadId()) } | (u64::from(not_lowest) << 32);
-                    let set = |priority| {
-                        // SAFETY: a plain call on our own thread.
-                        unsafe { SetThreadPriority(GetCurrentThread(), priority) };
-                    };
-                    loop {
-                        let p = next(screens_only, asked_only);
-                        // Set at every pipeline: a waiting draw may have
-                        // raised this thread during the last one ([`boost`]).
-                        p.maker.store(me, Ordering::SeqCst);
-                        let long = longest_first()
-                            && p.was_slow.load(Ordering::Relaxed)
-                            && super::library::slow_ms(&p.key) >= LONG_MS;
-                        let waited = boosting() && p.waiters.load(Ordering::SeqCst) > 0;
-                        if waited {
-                            BOOSTED.fetch_add(1, Ordering::Relaxed);
-                        }
-                        set(if long || waited { THREAD_PRIORITY_NORMAL } else { base });
-                        // (`LONG_MS` is also the slow-list time for a worker to be held on the fast cores.)
-                        let hold = crate::cores::hold_long_on_fast_cores()
-                            && p.was_slow.load(Ordering::Relaxed)
-                            && super::library::slow_ms(&p.key) >= LONG_MS;
-                        if hold {
-                            crate::cores::hold_on_fast_cores(true);
-                        }
-                        if !screens_only && !asked_only {
-                            GENERAL_BUSY.fetch_add(1, Ordering::Relaxed);
-                        }
-                        p.make();
-                        p.maker.store(0, Ordering::SeqCst);
-                        if !screens_only && !asked_only {
-                            GENERAL_BUSY.fetch_sub(1, Ordering::Relaxed);
-                        }
-                        if hold {
-                            crate::cores::hold_on_fast_cores(false);
-                        }
-                        if long {
-                            set(base);
-                        }
-                        let slow = p.was_slow.swap(false, Ordering::Relaxed);
-                        let unasked = p.was_unasked.swap(false, Ordering::Relaxed);
-                        let early_compute = p.was_early_compute.swap(false, Ordering::Relaxed);
-                        let compute = p.graphics.is_none() && compute_ahead_places().is_some();
-                        if slow || unasked || early_compute || compute {
-                            let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-                            queue.slow_now -= usize::from(slow);
-                            queue.unasked_now -= usize::from(unasked);
-                            queue.early_compute_now -= usize::from(early_compute);
-                            queue.compute_now -= usize::from(compute);
-                            AVAILABLE.notify_all();
-                        }
-                        if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
-                            drained();
-                        } else {
-                            super::library::save_while_busy();
-                        }
-                    }
-                });
-            if let Err(e) = spawned {
-                tracing::warn!(error = %e, "no pipeline worker");
-            } else {
+            if spawn_worker(screens_only, asked_only) {
                 running = true;
             }
         }
@@ -1726,6 +1684,131 @@ fn workers() -> bool {
         }
         running
     })
+}
+
+/// Lugares das threads que montam pipelines, na partida toda (as que tomam o
+/// lugar de uma em que o compilador do driver caiu também contam).
+static NEXT_SLOT: AtomicUsize = AtomicUsize::new(0);
+
+/// Põe uma thread a montar pipelines: uma só de passes sobre a tela, uma só do
+/// que os draws pedem, ou uma das outras.
+fn spawn_worker(screens_only: bool, asked_only: bool) -> bool {
+    let slot = NEXT_SLOT.fetch_add(1, Ordering::Relaxed);
+    let spawned = std::thread::Builder::new()
+        .name(format!("donnie-pipelines-{slot}"))
+        .stack_size(worker_stack())
+        .spawn(move || {
+            use windows_sys::Win32::System::Threading::{
+                GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_NORMAL,
+            };
+            guard::set_slot(slot);
+            // Below the title's own threads (loading, recording),
+            // and the streaming one, which is below normal itself
+            // (`DONNIE_PIPELINE_LOWEST=0`: level with it, as before),
+            // except while a draw waits ([`boost`]).
+            if !screens_only {
+                crate::cores::keep_off_the_frames_cores("donnie-pipelines");
+            }
+            // A worker for what draws wait on alone is never at the
+            // lowest: its maker word says so, as a screen worker's does.
+            let not_lowest = screens_only || asked_only;
+            let base = base_priority(not_lowest);
+            // SAFETY: plain calls on our own thread.
+            let me = unsafe { u64::from(GetCurrentThreadId()) } | (u64::from(not_lowest) << 32);
+            let set = |priority| {
+                // SAFETY: a plain call on our own thread.
+                unsafe { SetThreadPriority(GetCurrentThread(), priority) };
+            };
+            loop {
+                let p = next(screens_only, asked_only);
+                // Set at every pipeline: a waiting draw may have
+                // raised this thread during the last one ([`boost`]).
+                p.maker.store(me, Ordering::SeqCst);
+                let long = longest_first()
+                    && p.was_slow.load(Ordering::Relaxed)
+                    && super::library::slow_ms(&p.key) >= LONG_MS;
+                let waited = boosting() && p.waiters.load(Ordering::SeqCst) > 0;
+                if waited {
+                    BOOSTED.fetch_add(1, Ordering::Relaxed);
+                }
+                set(if long || waited { THREAD_PRIORITY_NORMAL } else { base });
+                // (`LONG_MS` is also the slow-list time for a worker to be held on the fast cores.)
+                let hold = crate::cores::hold_long_on_fast_cores()
+                    && p.was_slow.load(Ordering::Relaxed)
+                    && super::library::slow_ms(&p.key) >= LONG_MS;
+                if hold {
+                    crate::cores::hold_on_fast_cores(true);
+                }
+                if !screens_only && !asked_only {
+                    GENERAL_BUSY.fetch_add(1, Ordering::Relaxed);
+                }
+                {
+                    // (Se o compilador do driver cair aqui dentro, esta thread não volta mais:
+                    // `lost_worker` faz o que vem abaixo por ela, ver `guard`.)
+                    let _compile = guard::Compile::begin(slot, &p, screens_only, asked_only);
+                    p.make();
+                }
+                p.maker.store(0, Ordering::SeqCst);
+                if !screens_only && !asked_only {
+                    GENERAL_BUSY.fetch_sub(1, Ordering::Relaxed);
+                }
+                if hold {
+                    crate::cores::hold_on_fast_cores(false);
+                }
+                if long {
+                    set(base);
+                }
+                finished(&p);
+            }
+        });
+    if let Err(e) = spawned {
+        tracing::warn!(error = %e, "no pipeline worker");
+        false
+    } else {
+        true
+    }
+}
+
+/// As contas da fila depois que uma thread terminou `p` (feito ou não).
+fn finished(p: &Pending) {
+    let slow = p.was_slow.swap(false, Ordering::Relaxed);
+    let unasked = p.was_unasked.swap(false, Ordering::Relaxed);
+    let early_compute = p.was_early_compute.swap(false, Ordering::Relaxed);
+    let compute = p.graphics.is_none() && compute_ahead_places().is_some();
+    if slow || unasked || early_compute || compute {
+        let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+        queue.slow_now -= usize::from(slow);
+        queue.unasked_now -= usize::from(unasked);
+        queue.early_compute_now -= usize::from(early_compute);
+        queue.compute_now -= usize::from(compute);
+        AVAILABLE.notify_all();
+    }
+    if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
+        drained();
+    } else {
+        super::library::save_while_busy();
+    }
+}
+
+/// O compilador do driver caiu numa thread montando `p` e ela ficou parada
+/// ([`guard`]): `p` fica sem pipeline (os draws dele são largados), quem espera
+/// por ele acorda, as contas da fila são acertadas por ela e outra thread do
+/// mesmo tipo toma o lugar.
+fn lost_worker(p: &Arc<Pending>, screens_only: bool, asked_only: bool) {
+    let _ = p.made.set(None);
+    p.maker.store(0, Ordering::SeqCst);
+    if !screens_only && !asked_only {
+        GENERAL_BUSY.fetch_sub(1, Ordering::Relaxed);
+    }
+    {
+        let (lock, done) = &DONE;
+        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        done.notify_all();
+    }
+    finished(p);
+    if !spawn_worker(screens_only, asked_only) {
+        tracing::warn!("no worker to take the place of the one the driver's compiler crashed under");
+    }
 }
 
 /// `DONNIE_LIBRARY_SAVE_TIMER_S=N`: the library is also saved every N
