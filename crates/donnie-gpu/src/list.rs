@@ -3889,23 +3889,51 @@ extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
 }
 
 /// The bottom-of-pipe value writes `(address, value, flush, flags)`, 32 and
-/// 64 bits: done when the list has run, as the GPU would. Flag 1 writes the
-/// GPU timestamp instead (64-bit form), flag 2 the system timestamp.
-extern "system" fn write32(this: This, address: u64, value: u32, _flush: u32, _flags: u32) {
-    defer_write(this, address, Written::Value(u64::from(value)), 4);
-    value_written(this, address, u64::from(value));
+/// 64 bits: done when the list has run, as the GPU would. The flags are the
+/// gen9 header's bottom-of-pipe write flags: 1 writes the GPU timestamp
+/// instead of the value, 2 the system timestamp, in both widths (the 32-bit
+/// form keeps the low half, [`timestamps32`]).
+extern "system" fn write32(this: This, address: u64, value: u32, _flush: u32, flags: u32) {
+    let what = if timestamps32() { bop_written(u64::from(value), flags) } else { Written::Value(u64::from(value)) };
+    defer_write(this, address, what, 4);
+    if let Written::Value(value) = what {
+        value_written(this, address, value);
+    }
 }
 extern "system" fn write64(this: This, address: u64, value: u64, _flush: u32, flags: u32) {
-    const GPU_TIMESTAMP: u32 = 1;
-    const SYSTEM_TIMESTAMP: u32 = 2;
-    let what = match flags {
-        GPU_TIMESTAMP => Written::GpuTimestamp,
-        SYSTEM_TIMESTAMP => Written::SystemTimestamp,
-        _ => Written::Value(value),
-    };
+    let what = bop_written(value, flags);
     defer_write(this, address, what, 8);
     if let Written::Value(value) = what {
         value_written(this, address, value);
+    }
+}
+
+/// What a bottom-of-pipe write with `flags` stores.
+fn bop_written(value: u64, flags: u32) -> Written {
+    const GPU_TIMESTAMP: u32 = 1;
+    const SYSTEM_TIMESTAMP: u32 = 2;
+    match flags {
+        GPU_TIMESTAMP => Written::GpuTimestamp,
+        SYSTEM_TIMESTAMP => Written::SystemTimestamp,
+        _ => Written::Value(value),
+    }
+}
+
+/// Se as escritas de 32 bits no fim do pipe respeitam as flags de timestamp
+/// como as de 64 (`DONNIE_WRITE32_TIMESTAMPS`, ligado; `0`: guardam o valor
+/// passado, como antes, digam o que disserem as flags). Antes, um timestamp
+/// de 32 bits pedido pelo título guardava o argumento (em geral 0), e uma
+/// medida de tempo feita com ele não andava. Portado do ReVIctory
+/// (ReTerryDavis/ReVIctory, crates/victory-gpu/src/list.rs, `bop_written`/
+/// `timestamps32`, GPL-3.0).
+fn timestamps32() -> bool {
+    #[cfg(windows)]
+    {
+        crate::toggled!("DONNIE_WRITE32_TIMESTAMPS")
+    }
+    #[cfg(not(windows))]
+    {
+        true
     }
 }
 
@@ -4118,6 +4146,16 @@ const _: () = assert!(object::slots(&NEWER_THIN_FUNCTIONS) >= object::console_sl
 mod tests {
     use super::*;
     use crate::object::slot;
+
+    /// As flags de escrita no fim do pipe: 1 é o timestamp do GPU, 2 o do
+    /// sistema, o resto guarda o valor (o mesmo para 32 e 64 bits).
+    #[test]
+    fn bottom_of_pipe_flags_pick_what_is_written() {
+        assert!(matches!(super::bop_written(7, 0), Written::Value(7)));
+        assert!(matches!(super::bop_written(7, 1), Written::GpuTimestamp));
+        assert!(matches!(super::bop_written(7, 2), Written::SystemTimestamp));
+        assert!(matches!(super::bop_written(7, 3), Written::Value(7)));
+    }
 
     /// Every slot a newer list fills sits where
     /// the console's `ID3D12GraphicsCommandList8` puts
