@@ -19,6 +19,16 @@ pub fn allowed(launcher: Option<&OsStr>, dev: Option<&OsStr>) -> bool {
     on(launcher) || on(dev)
 }
 
+/// Se o comando abre o jogo (e por isso precisa do launcher): `play`, `run`, o próprio launcher, a
+/// instalação e o duplo clique (sem nada depois do nome). Os outros (warm, translate, census, inspect...)
+/// são ferramentas e rodam sem ele: um aviso em janela travaria os testes, que rodam o donnie.exe direto.
+pub fn gated(first_arg: Option<&str>) -> bool {
+    match first_arg {
+        None => true,
+        Some(a) => matches!(a.to_ascii_lowercase().as_str(), "play" | "run" | "launcher" | "install"),
+    }
+}
+
 /// O aviso de quem abriu o Donnie sem o launcher.
 pub const ONLY_FROM_LAUNCHER: &str = "O Donnie abre pelo Launcher do Rafa.\n\n\
 Abra o Launcher do Rafa, escolha o port Donnie e clique em JOGAR: ele baixa, configura e \
@@ -40,6 +50,16 @@ pub fn check() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_starting_the_game_needs_the_launcher() {
+        assert!(gated(None));
+        assert!(gated(Some("play")));
+        assert!(gated(Some("Run")));
+        assert!(!gated(Some("warm")));
+        assert!(!gated(Some("translate")));
+        assert!(!gated(Some("--help")));
+    }
 
     #[test]
     fn opens_only_from_the_launcher_or_in_development() {

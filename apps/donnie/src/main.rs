@@ -630,8 +630,9 @@ enum Console {
 }
 
 fn main() -> Result<()> {
-    // Donnie: só pelo Launcher do Rafa (donnie.rs), antes de tudo.
-    if !donnie::check() {
+    // Donnie: o jogo só abre pelo Launcher do Rafa (donnie.rs), antes de tudo. As ferramentas
+    // (warm, translate, census, inspect...) ficam livres: os testes e o CI rodam o donnie.exe direto.
+    if donnie::gated(std::env::args().nth(1).as_deref()) && !donnie::check() {
         return Ok(());
     }
     #[cfg(windows)]
