@@ -1,0 +1,115 @@
+# Donnie: compila uma versão para o Launcher do Rafa e publica a release.
+#
+# Run workflow (Actions > "Donnie: versão") com a versão (ex.: 0.1.0). Sai a release donnie-v<versão> com:
+#   donnie-<versão>-windows.zip   donnie.exe, LICENSE, LEIA-ME.txt, NOVIDADES.md e pipelines/known-pipelines.bin
+#   donnie-v<versão>-source.zip   o código-fonte daquela versão (GPL-3.0)
+#   SHA256SUMS.txt
+# Nenhum arquivo do jogo. O known-pipelines.bin (a lista de pipelines que o jogo cria, sem código dele) vem do pacote
+# oficial do sixmoon, guardado nas releases do Launcher do Rafa.
+# Sem "publicar": só compila e deixa o pacote nos artefatos (teste).
+name: "Donnie: versão"
+run-name: "Donnie ${{ inputs.versao }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão (ex.: 0.1.0)'
+        required: true
+      publicar:
+        description: 'Publicar a release (o launcher passa a oferecer esta versão)'
+        type: boolean
+        default: false
+      pipelines:
+        description: 'Release do Launcher do Rafa de onde vem o known-pipelines.bin'
+        required: false
+        default: 'sixmoon-v1.1.7'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Versão
+        shell: bash
+        env:
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          case "$VERSAO" in *[!0-9A-Za-z.-]*|"") echo "versão inválida: $VERSAO"; exit 1;; esac
+
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compilar
+        env:
+          SIXMOON_BUILD_NAME: Donnie ${{ inputs.versao }}
+        run: cargo build --release --locked -p sixmoon
+
+      - name: Testes
+        run: cargo test --workspace --locked
+
+      - name: Montar o pacote
+        shell: pwsh
+        env:
+          VERSAO: ${{ inputs.versao }}
+          PIPES: ${{ inputs.pipelines }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = New-Item -ItemType Directory -Force pkg
+          Copy-Item target\release\sixmoon.exe "$pkg\donnie.exe"
+          Copy-Item LICENSE, NOVIDADES.md $pkg
+          Copy-Item docs\release\LEIA-ME.txt $pkg -ErrorAction SilentlyContinue
+          # a lista de pipelines do pacote oficial do sixmoon (releases públicas do Launcher do Rafa)
+          $tmp = New-Item -ItemType Directory -Force pipes
+          $rel = Invoke-RestMethod "https://api.github.com/repos/RParagon/Launcher-do-rafa/releases/tags/$env:PIPES" -Headers @{ 'User-Agent' = 'donnie-ci' }
+          $zip = $rel.assets | Where-Object { $_.name -like '*-windows.zip' } | Select-Object -First 1
+          if (-not $zip) { throw "a release $env:PIPES não tem o pacote do Windows" }
+          Invoke-WebRequest $zip.browser_download_url -OutFile pipes\s.zip
+          Expand-Archive pipes\s.zip -DestinationPath pipes\s
+          New-Item -ItemType Directory -Force "$pkg\pipelines" | Out-Null
+          Copy-Item pipes\s\pipelines\known-pipelines.bin "$pkg\pipelines\"
+          Compress-Archive -Path "$pkg\*" -DestinationPath "donnie-$env:VERSAO-windows.zip"
+          git archive --format=zip --prefix="donnie-v$env:VERSAO/" -o "donnie-v$env:VERSAO-source.zip" HEAD
+          Get-ChildItem donnie-*.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donnie-${{ inputs.versao }}
+          path: |
+            donnie-*.zip
+            SHA256SUMS.txt
+          retention-days: 14
+
+  publicar:
+    needs: build
+    if: ${{ inputs.publicar }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: donnie-${{ inputs.versao }}
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          set -euo pipefail
+          gh release create "donnie-v$VERSAO" donnie-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Donnie $VERSAO" \
+            --notes "Donnie $VERSAO para o Launcher do Rafa. Abra pelo launcher (port Donnie). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-v$VERSAO-source.zip."
