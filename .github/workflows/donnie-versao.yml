@@ -23,7 +23,7 @@ on:
       pipelines:
         description: 'Release do Launcher do Rafa de onde vem o known-pipelines.bin'
         required: false
-        default: 'donnie-v1.1.7'
+        default: 'sixmoon-v1.1.7'
 
 permissions:
   contents: read
@@ -85,7 +85,7 @@ jobs:
           Copy-Item target\release\donnie.exe "$pkg\donnie.exe"
           Copy-Item LICENSE, NOVIDADES.md $pkg
           Copy-Item docs\release\LEIA-ME.txt $pkg -ErrorAction SilentlyContinue
-          # a lista de pipelines do pacote oficial do donnie (releases públicas do Launcher do Rafa)
+          # a lista de pipelines do pacote oficial do sixmoon (releases públicas do Launcher do Rafa)
           $tmp = New-Item -ItemType Directory -Force pipes
           $rel = Invoke-RestMethod "https://api.github.com/repos/RParagon/Launcher-do-rafa/releases/tags/$env:PIPES" -Headers @{ 'User-Agent' = 'donnie-ci' }
           $zip = $rel.assets | Where-Object { $_.name -like '*-windows.zip' } | Select-Object -First 1
