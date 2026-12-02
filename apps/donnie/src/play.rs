@@ -170,6 +170,11 @@ const SETTINGS: &[(&str, &str)] = &[
     // the heaviest, 30.1 -> 28.8 ms preparing; the picture unchanged.
     ("DONNIE_ASK_FIRST", "1"),
     ("DONNIE_ASK_EARLY", "2"),
+    // As duas escritas de flag "desenhado neste quadro" do build conhecido olham antes de
+    // escrever (donnie_loader::write_sites): medido no Darner (trustno1-coder e contribuidores,
+    // tyr0nsur/Darner, GPL-3.0), RTX 5080 / i9-13900K, faltas de escrita 53-63 mil -> 16-23 mil
+    // a cada 10 s, a thread que envia 33,8 -> 31,6 ms por quadro. Outro build: nada muda.
+    ("DONNIE_WRITE_SITES", "auto"),
 ];
 
 /// Settings a start keeps from its surroundings; every other

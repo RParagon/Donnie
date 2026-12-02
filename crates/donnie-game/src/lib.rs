@@ -24,6 +24,10 @@ pub struct KnownBuild {
     pub required_files: &'static [RequiredFile],
     /// Checked offsets for the keyboard prompt hook.
     pub key_prompts: prompts::HookOffsets,
+    /// Offsets in the mapped image of flag stores that `DONNIE_WRITE_SITES=auto`
+    /// makes look first (`donnie_loader::write_sites`). Do Darner
+    /// (trustno1-coder e contribuidores, tyr0nsur/Darner, GPL-3.0).
+    pub write_sites: &'static [u32],
 }
 
 /// A file of the package that the build needs, relative to its folder
@@ -110,6 +114,10 @@ pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
         movie_address_builder: prompts::PointerOffset(0x62f_3388),
         string_assign: prompts::CodeOffset(0xeb_ba60),
     },
+    // `or byte [r9+9eh], 1` e `or byte [r9+31h], 80h`: flags de "desenhado
+    // neste quadro" levantadas de novo a quase todo uso, em memória que a
+    // placa lê (as places do Darner para este build).
+    write_sites: &[0x4e9_d2ae, 0x4e9_d821],
 }];
 
 /// What is wrong with a package's required files: those not there, and
