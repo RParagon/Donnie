@@ -230,6 +230,12 @@ impl Ripe {
 /// Pieces cut from blocks that were not ripe, for want of a ripe one.
 static UNRIPE: AtomicU64 = AtomicU64::new(0);
 
+/// [`Ranges::take`] pelo encaixe mais justo (`DONNIE_POOL_BEST_FIT=0`: o mais baixo).
+fn best_fit() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DONNIE_POOL_BEST_FIT").is_none_or(|v| v != "0"))
+}
+
 /// The free ranges of a block: start and length, never two that touch.
 struct Ranges(BTreeMap<u64, u64>);
 
@@ -238,12 +244,17 @@ impl Ranges {
         Ranges(BTreeMap::from([(0, size)]))
     }
 
-    /// The lowest place for `len` bytes at a multiple of `align`.
+    /// O lugar mais justo para `len` bytes num múltiplo de `align`: a faixa
+    /// livre que sobra menos, a mais baixa no empate; um encaixe exato encerra
+    /// a busca. O lugar mais baixo que coubesse cortava pedaços pequenos das
+    /// faixas grandes de um bloco enquanto os seus buracos pequenos ficavam,
+    /// então texturas grandes não achavam faixa e os buracos raramente se
+    /// juntavam num bloco inteiro para devolver (1,1 a 1,9 GB livres em blocos
+    /// enquanto texturas novas ficavam sem). `DONNIE_POOL_BEST_FIT=0`: o mais
+    /// baixo, como antes. (Porte de lobomfz/VIctory-xmem pool.rs ce61ce3, de
+    /// foxhound b90bb90; GPL-3.0.)
     fn take(&mut self, len: u64, align: u64) -> Option<u64> {
-        let (start, size, at) = self.0.iter().find_map(|(&start, &size)| {
-            let at = start.next_multiple_of(align);
-            (at + len <= start + size).then_some((start, size, at))
-        })?;
+        let (start, size, at) = if best_fit() { self.tightest(len, align) } else { self.lowest(len, align) }?;
         self.0.remove(&start);
         if at > start {
             self.0.insert(start, at - start);
@@ -252,6 +263,34 @@ impl Ranges {
             self.0.insert(at + len, start + size - at - len);
         }
         Some(at)
+    }
+
+    /// A faixa mais baixa onde cabe: início, tamanho e lugar.
+    fn lowest(&self, len: u64, align: u64) -> Option<(u64, u64, u64)> {
+        self.0.iter().find_map(|(&start, &size)| {
+            let at = start.next_multiple_of(align);
+            (at + len <= start + size).then_some((start, size, at))
+        })
+    }
+
+    /// A faixa onde cabe que sobra menos: início, tamanho e lugar.
+    fn tightest(&self, len: u64, align: u64) -> Option<(u64, u64, u64)> {
+        let mut best: Option<(u64, u64, u64, u64)> = None;
+        for (&start, &size) in &self.0 {
+            let at = start.next_multiple_of(align);
+            if at + len > start + size {
+                continue;
+            }
+            let left = start + size - at - len;
+            // Inícios em ordem: o menor estrito fica com o mais baixo no empate.
+            if best.is_none_or(|(least, ..)| left < least) {
+                best = Some((left, start, size, at));
+            }
+            if left == 0 {
+                break;
+            }
+        }
+        best.map(|(_, start, size, at)| (start, size, at))
     }
 
     fn give(&mut self, mut start: u64, mut len: u64) {
@@ -1451,6 +1490,21 @@ mod tests {
 
     /// O teto de staging só vem com um orçamento compartilhado de PC de 16 GB,
     /// ou pedido; com ele, o bloco espera no teto ou a 72 % da memória.
+    #[test]
+    fn the_tightest_free_range_is_taken() {
+        let mut r = Ranges(BTreeMap::from([(0, 100), (200, 30), (300, 50)]));
+        // (`take` segue `DONNIE_POOL_BEST_FIT`, ligado sem valor.)
+        assert_eq!(r.tightest(30, 1), Some((200, 30, 200)), "encaixe exato");
+        assert_eq!(r.tightest(40, 1), Some((300, 50, 300)));
+        assert_eq!(r.tightest(60, 1), Some((0, 100, 0)));
+        assert_eq!(r.tightest(200, 1), None);
+        assert_eq!(r.lowest(30, 1), Some((0, 100, 0)));
+        // Com alinhamento: 300 já é múltiplo de 100, 200 também.
+        assert_eq!(r.tightest(30, 100), Some((200, 30, 200)));
+        assert_eq!(r.take(30, 1), Some(200));
+        assert!(!r.0.contains_key(&200));
+    }
+
     #[test]
     fn the_staging_cap_follows_the_shared_budget() {
         let gib = 1u64 << 30;
