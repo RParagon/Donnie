@@ -4286,7 +4286,20 @@ fn flagged_in_range(fetched: &[(usize, u32)], copy: usize, first: u32, pieces: u
 
 #[cfg(test)]
 mod relay_tests {
-    use super::{flagged_pieces, landable};
+    use super::{flagged_pieces, landable, panic_text};
+
+    /// O texto de um pânico, o que vai no relatório quando a thread que
+    /// pousa os voos ou a auxiliar morre: de `panic!` com e sem formatação,
+    /// e de um pânico sem texto.
+    #[test]
+    fn a_dead_threads_panic_is_told_in_words() {
+        let fixed = std::panic::catch_unwind(|| panic!("fixed")).unwrap_err();
+        assert_eq!(panic_text(fixed.as_ref()), "fixed");
+        let formatted = std::panic::catch_unwind(|| panic!("{} items", 3)).unwrap_err();
+        assert_eq!(panic_text(formatted.as_ref()), "3 items");
+        let silent = std::panic::catch_unwind(|| std::panic::panic_any(7u32)).unwrap_err();
+        assert_eq!(panic_text(silent.as_ref()), "(a panic with no text)");
+    }
 
     /// Two flights and what follows each: nothing of the second lands
     /// before the card has run it, and nothing behind a flight lands
@@ -4697,6 +4710,10 @@ struct Line {
     /// landing under way took ([`settle_unlocked`]).
     landed_items: u64,
     taking: u64,
+    /// With [`relay`]: how the thread that lands flights died, once it has
+    /// ([`relay_died`]). Waits for landings look at it so as not to wait
+    /// for good.
+    relay_gone: Option<String>,
 }
 
 // SAFETY: D3D12 objects (free-threaded) and host lists nothing records
@@ -4716,6 +4733,7 @@ static LINE: Mutex<Line> = Mutex::new(Line {
     landing: Vec::new(),
     landed_items: 0,
     taking: 0,
+    relay_gone: None,
 });
 /// Told when a flight joins [`LINE`] or it is poked.
 static LINE_MOVED: std::sync::Condvar = std::sync::Condvar::new();
@@ -5615,6 +5633,12 @@ unsafe fn wait_host_fence(fence: &ID3D12Fence, target: u64, event: HANDLE, conte
 /// at the next call that settles, and a title thread that polls such a
 /// value while the submitting thread waits for that thread would never
 /// see it.
+///
+/// Se ela morre por um pânico, o jogo fica esperando um assentamento que
+/// nunca vem (a tela congela até o watchdog do jogo, +0x2215c35): o pânico é
+/// pego e a execução termina com `fail`, dizendo o que a thread fazia.
+/// Portado do Whiplash-NVIDIA (whiplash/Whiplash-NVIDIA,
+/// crates/victory-gpu/src/host.rs, `late_helper`, GPL-3.0).
 fn late_helper() {
     crate::cores::keep_on_fast_cores("donnie-late-wait");
     let Some(host) = host() else {
@@ -5625,7 +5649,51 @@ fn late_helper() {
         tracing::warn!("no event for the thread that settles submissions sent ahead");
         return;
     };
+    let mut doing = Helping::Waiting;
+    let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| late_helping(host, event, &mut doing)))
+    else {
+        return;
+    };
+    fail(format_args!(
+        "the late helper thread, which settles submissions sent ahead (DONNIE_LATE_WAIT), died: it panicked: {}; it was \
+         {doing}",
+        panic_text(payload.as_ref())
+    ));
+}
+
+/// What [`late_helper`] is doing, for the report if it dies.
+#[derive(Clone, Copy)]
+enum Helping {
+    Waiting,
+    Settling { target: u64 },
+    Poked,
+}
+
+impl std::fmt::Display for Helping {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Helping::Waiting => write!(f, "waiting for work"),
+            Helping::Settling { target } => {
+                write!(f, "settling the flights in the air, the card to reach {target} on the host's fence")
+            }
+            Helping::Poked => write!(f, "answering a poke (the landed lists reset, what queues hold looked at)"),
+        }
+    }
+}
+
+/// A panic's message, if it has one.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("(a panic with no text)")
+}
+
+/// [`late_helper`]'s loop, `doing` kept up to date.
+fn late_helping(host: &Host, event: HANDLE, doing: &mut Helping) {
     loop {
+        *doing = Helping::Waiting;
         let target = {
             let mut line = line();
             loop {
@@ -5641,12 +5709,14 @@ fn late_helper() {
             }
         };
         let Some(target) = target else {
+            *doing = Helping::Poked;
             let mut helping = crate::timeline::span("helper: landed lists reset and given back");
             land();
             helping.next("helper: looking at what queues hold");
             crate::queue::release_held(false);
             continue;
         };
+        *doing = Helping::Settling { target };
         // The card first, without the submission lock: the submitting
         // thread prepares and sends meanwhile.
         #[cfg(feature = "diagnostics")]
@@ -5717,6 +5787,13 @@ fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
         _ => "waiting for landings: another reason",
     });
     while !done(&line) {
+        // The thread that lands flights is dead: nothing will land.
+        if let Some(text) =
+            line.relay_gone.as_ref().map(|gone| format!("{gone}; a wait for its landings (why {why}) cannot end"))
+        {
+            drop(line);
+            fail(format_args!("{text}"));
+        }
         // Nothing left to land: no landing would wake this again (a range
         // still pending that no flight in the line holds). The caller
         // falls back to its own settle.
@@ -5834,6 +5911,7 @@ mod beside {
         let waiting = std::time::Instant::now();
         let mut line = line();
         while job.fills.iter().any(|&(_, src, len)| read_blocked(&line.written, src, len)) {
+            super::relay_alive(&line, "a fill beside submissions'");
             line = LINE_LANDED.wait(line).unwrap_or_else(|e| e.into_inner());
         }
         drop(line);
@@ -5932,6 +6010,7 @@ fn sender_wait(done: impl Fn(&Line) -> bool) {
     }
     let _waiting = crate::timeline::span("waiting for landings: lists in the air");
     while !done(&line) {
+        relay_alive(&line, "the sending thread's");
         line = LINE_LANDED.wait(line).unwrap_or_else(|e| e.into_inner());
     }
 }
@@ -5970,8 +6049,67 @@ fn relay_timing() -> bool {
 /// the card, or for a flight. It takes neither the submission lock nor
 /// anything a caller of [`Host::settle`] may hold: resetting the landed
 /// lists and looking at what queues hold are left to [`late_helper`].
+///
+/// Como quer que termine, por pânico ou retornando, a execução termina
+/// ([`relay_died`]): antes, a thread morria em silêncio e tudo o que espera
+/// pousos esperava para sempre (a tela congelava até o watchdog do jogo,
+/// +0x2215c35). Portado do Whiplash-NVIDIA (whiplash/Whiplash-NVIDIA,
+/// crates/victory-gpu/src/host.rs, `relay_worker`/`relay_died`, GPL-3.0).
 fn relay_worker() {
     crate::cores::keep_on_fast_cores("donnie-relay");
+    let mut held = (0usize, 0u64, 0u64);
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| relay_lands(&mut held)));
+    let how = match &ended {
+        Ok(()) => "it returned: no host device".to_string(),
+        Err(payload) => format!("it panicked: {}", panic_text(payload.as_ref())),
+    };
+    relay_died(&how, held);
+}
+
+/// A wait for landings away from [`relay_wait`] (`whose`): ends the run if
+/// the thread that lands flights is dead, as nothing will land.
+fn relay_alive(line: &Line, whose: &str) {
+    if let Some(gone) = &line.relay_gone {
+        let text = format!("{gone}; {whose} wait for its landings cannot end");
+        fail(format_args!("{text}"));
+    }
+}
+
+/// The thread that lands flights has ended: its death is marked in the line
+/// under the line's lock, so a waiter ([`relay_wait`]) sees it before it
+/// waits, or is waiting and woken here; then the run ends, nothing more
+/// landed.
+fn relay_died(how: &str, (items, first, last): (usize, u64, u64)) {
+    let text = {
+        let mut line = line();
+        let flights: Vec<u64> = line
+            .line
+            .iter()
+            .filter_map(|l| match l {
+                Late::Run(flight) => Some(flight.number),
+                _ => None,
+            })
+            .collect();
+        let text = format!(
+            "the relay thread, which lands submissions sent ahead (DONNIE_RELAY), died: {how}; in hand {items} of the \
+             line's items (flights {first}..={last}), in the line {} more ({} flights, {}..={})",
+            line.line.len(),
+            flights.len(),
+            flights.first().copied().unwrap_or(0),
+            flights.last().copied().unwrap_or(0)
+        );
+        line.relay_gone = Some(text.clone());
+        text
+    };
+    LINE_LANDED.notify_all();
+    LINE_MOVED.notify_all();
+    RELAY_MOVED.notify_all();
+    fail(format_args!("{text}"));
+}
+
+/// [`relay_worker`]'s loop, `held` (the line's items in hand, and their
+/// first and last flights) kept up to date.
+fn relay_lands(held: &mut (usize, u64, u64)) {
     let Some(host) = host() else {
         return;
     };
@@ -6020,7 +6158,16 @@ fn relay_worker() {
             }
         };
         match next {
-            Ok(items) => host.relay_land(items, &mut fetch),
+            Ok(items) => {
+                let mut flights = items.iter().filter_map(|l| match l {
+                    Late::Run(flight) => Some(flight.number),
+                    _ => None,
+                });
+                let first = flights.next().unwrap_or(0);
+                *held = (items.len(), first, flights.next_back().unwrap_or(first));
+                host.relay_land(items, &mut fetch);
+                *held = (0, 0, 0);
+            }
             Err(target) => {
                 let waiting = std::time::Instant::now();
                 #[cfg(feature = "diagnostics")]
