@@ -1,6 +1,6 @@
 # Novidades do Donnie
 
-## Próxima versão
+## 0.1.1
 - F1 > VELOCIDADE > "Comparar na placa de (KB)": agora vai de 64 a 65536. Valores maiores deixam mais buffers na memória do PC (mais trabalho do processador, menos memória de vídeo), para testar quanto a CPU segura.
 
 ## 0.1.0 (beta 1)
