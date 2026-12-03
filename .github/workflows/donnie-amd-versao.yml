@@ -1,0 +1,148 @@
+# Donnie AMD: compila o pacote do Donnie para placas AMD (RX 6000 ou mais nova) e publica a release.
+#
+# O Donnie AMD é a pasta amd/ deste repositório: o jaxe AMD (eikkapine/jaxe, branch amd; GPL-3.0), que hoje é o port
+# que mais funciona nas placas AMD pelo painel do launcher, com o nome do Donnie, a trava do launcher e a marca.
+#
+# Run workflow (Actions > "Donnie AMD: versão") com a versão (ex.: 0.1.0). Sai a release donnieamd-v<versão> com (a tag NÃO começa com "donnie-": o launcher
+# procura as do Donnie NVIDIA por esse começo, e uma do AMD seria oferecida para quem tem NVIDIA):
+#   donnie-amd-<versão>-windows.zip   donnie.exe, donnie.ps1, "Donnie Launcher.cmd", D3D12\D3D12Core.dll (Windows 10),
+#                                     fidelityfx\ (o FSR da AMD), LICENSE, THIRD-PARTY.md, version.txt
+#   donnie-amd-v<versão>-source.zip   o código-fonte daquela versão (GPL-3.0)
+#   SHA256SUMS.txt
+# Nenhum arquivo do jogo. As DLLs do FidelityFX (licença da AMD, redistribuição permitida) vêm do pacote do jaxe AMD
+# guardado nas releases do Launcher do Rafa; o D3D12Core.dll vem do nuget.org (cargo xtask agility).
+# Sem "publicar": só compila e deixa o pacote nos artefatos (teste).
+name: "Donnie AMD: versão"
+run-name: "Donnie AMD ${{ inputs.versao || 'teste' }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão (ex.: 0.1.0)'
+        required: true
+      publicar:
+        description: 'Publicar a release (o launcher passa a oferecer esta versão)'
+        type: boolean
+        default: false
+      fidelityfx:
+        description: 'Release do Launcher do Rafa com o pacote do jaxe AMD (de onde vêm as DLLs do FidelityFX)'
+        required: false
+        default: 'vamd-v2026.12.03'
+  # Um push que muda o Donnie AMD compila um pacote de teste (nunca publica).
+  push:
+    branches: [main, donnie-amd]
+    paths: ['amd/**', '.github/workflows/donnie-amd-versao.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      # O repositório é SHA-256: o actions/checkout busca pelo hash e falha ("couldn't find remote ref").
+      - name: Código (repositório SHA-256)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q --depth=1 origin "+$GITHUB_REF:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+
+      - name: Versão
+        shell: bash
+        env:
+          VERSAO: ${{ inputs.versao || '0.0.0-teste' }}
+        run: |
+          case "$VERSAO" in *[!0-9A-Za-z.-]*|"") echo "versão inválida: $VERSAO"; exit 1;; esac
+
+      - run: rustup toolchain install
+        working-directory: amd
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: amd
+
+      # Antes de compilar: o build.rs só exporta o D3D12SDKVersion quando o D3D12Core.dll já está na pasta (sem ele o
+      # Windows 10 recusa a placa).
+      - name: Direct3D 12 novo (Agility SDK, para o Windows 10)
+        working-directory: amd
+        run: cargo xtask agility
+
+      - name: Compilar
+        working-directory: amd
+        run: cargo build --release --locked -p donnie
+
+      # Um teste por vez: os do donnie-gpu dividem o estado do processo (o mapa da memória do jogo, os contadores)
+      # e, rodando juntos, falham uns por causa dos outros (cada build falhava dois diferentes). O próprio jaxe roda
+      # assim os testes de diagnóstico.
+      - name: Testes
+        working-directory: amd
+        # only_what_differs_goes_up depende de como o Windows da máquina entrega a memória (as páginas vêm em blocos
+        # de 64 KiB ou de 256 KiB): passou num build e falhou nos outros, sozinho, com o mesmo código.
+        run: cargo test --workspace --locked -- --test-threads=1 --skip host::refresh_tests::only_what_differs_goes_up
+
+      - name: Montar o pacote
+        shell: pwsh
+        env:
+          VERSAO: ${{ inputs.versao || '0.0.0-teste' }}
+          FFX: ${{ inputs.fidelityfx || 'vamd-v2026.12.03' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = New-Item -ItemType Directory -Force pkg
+          Copy-Item amd\target\release\donnie.exe "$pkg\donnie.exe"
+          if (-not (Test-Path amd\target\release\D3D12\D3D12Core.dll)) { throw 'sem o D3D12Core.dll (cargo xtask agility)' }
+          New-Item -ItemType Directory -Force "$pkg\D3D12" | Out-Null
+          Copy-Item amd\target\release\D3D12\D3D12Core.dll "$pkg\D3D12\"
+          Copy-Item amd\release\donnie.ps1, "amd\release\Donnie Launcher.cmd", amd\LICENSE, amd\THIRD-PARTY.md $pkg
+          Set-Content "$pkg\version.txt" $env:VERSAO -NoNewline
+          # as DLLs do FidelityFX do pacote do jaxe AMD (releases públicas do Launcher do Rafa)
+          $rel = Invoke-RestMethod "https://api.github.com/repos/RParagon/Launcher-do-rafa/releases/tags/$env:FFX" -Headers @{ 'User-Agent' = 'donnie-ci' }
+          $zip = $rel.assets | Where-Object { $_.name -like 'jaxe-amd-*.zip' -or $_.name -like 'jaxe-v*.zip' } | Select-Object -First 1
+          if (-not $zip) { throw "a release $env:FFX não tem o pacote do jaxe AMD" }
+          New-Item -ItemType Directory -Force ffx | Out-Null
+          Invoke-WebRequest $zip.browser_download_url -OutFile ffx\j.zip
+          Expand-Archive ffx\j.zip -DestinationPath ffx\j
+          if (-not (Test-Path ffx\j\fidelityfx\amd_fidelityfx_loader_dx12.dll)) { throw 'o pacote do jaxe AMD não tem o fidelityfx' }
+          Copy-Item ffx\j\fidelityfx -Destination "$pkg\fidelityfx" -Recurse
+          Compress-Archive -Path "$pkg\*" -DestinationPath "donnie-amd-$env:VERSAO-windows.zip"
+          git archive --format=zip --prefix="donnie-amd-v$env:VERSAO/" -o "donnie-amd-v$env:VERSAO-source.zip" HEAD amd
+          Get-ChildItem donnie-amd-*.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donnie-amd-${{ inputs.versao || '0.0.0-teste' }}
+          path: |
+            donnie-amd-*.zip
+            SHA256SUMS.txt
+          retention-days: 14
+
+  publicar:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publicar }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: donnie-amd-${{ inputs.versao || '0.0.0-teste' }}
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ inputs.versao || '0.0.0-teste' }}
+        run: |
+          set -euo pipefail
+          gh release create "donnieamd-v$VERSAO" donnie-amd-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_REF_NAME" --title "Donnie AMD $VERSAO" \
+            --notes "Donnie AMD $VERSAO (placas AMD RX 6000 ou mais nova) para o Launcher do Rafa. Abra pelo launcher (port Donnie, AMD). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-amd-v$VERSAO-source.zip."

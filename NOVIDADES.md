@@ -1,6 +1,7 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Donnie AMD: o pacote do Donnie para placas AMD (RX 6000 ou mais nova), na pasta amd/. A base é o jaxe AMD, o port que mais funciona nas AMD pelo painel do launcher (85% dos PCs jogam bem), com o nome e a marca do Donnie e a trava do launcher. Sai pelo workflow "Donnie AMD: versão", em releases donnieamd-v<versão> (não começam com "donnie-", para o launcher nunca oferecer o pacote AMD a quem tem NVIDIA).
 - Aberto pelo Launcher do Rafa, o Donnie baixa sozinho, uma vez, os arquivos do FSR 3 da AMD quando a geração de quadros vai usar ele (antes ficava desligada sem aviso: "AMD's FSR 3 files were not found").
 - "Comparar na placa de (KB)" (F1 > VELOCIDADE) ganhou 4, 8, 16 e 32 KB, pedido de um jogador.
 - A aba CONTROLES voltou ao F1: "Teclado e mouse" (ligar e desligar dentro do jogo), sensibilidade do mouse, ícones de controle, câmera atrás do veículo, inverter e prender o mouse, e as teclas. São as mesmas opções que o CONFIGURAR do Launcher do Rafa mostra (ele lê a lista do próprio Donnie), então o jogo e o launcher batem.
