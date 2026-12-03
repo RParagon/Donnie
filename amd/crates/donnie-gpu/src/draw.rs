@@ -631,13 +631,14 @@ pub(crate) struct State {
     /// Per-list 4 KiB page dedup for direct shadow CBV refreshes (`port_cbv`).
     cbv_refresh_epoch: (u64, u64),
     cbv_pages: std::collections::HashSet<(usize, u64), std::hash::BuildHasherDefault<crate::host::AddressHash>>,
-    /// The dynamic slots the list holds: title heap, first, count; given
+    /// The dynamic slots the list holds: title heap, host heap id
+    /// ([`crate::descriptor::host::HostHeap::id`]), first, count; given
     /// back when the list has run, is reset or released.
-    dynamic: Vec<(usize, u32, u32)>,
-    /// Per-list bump slab of dynamic descriptor slots `(heap_ptr, next_slot, remaining)`
+    dynamic: Vec<(usize, u64, u32, u32)>,
+    /// Per-list bump slab of dynamic descriptor slots `(heap_ptr, host heap id, next_slot, remaining)`
     /// carved from `HostHeap::dynamic` in 128-slot chunks to avoid taking the
     /// global `HostHeap::next` mutex on every table (~9.5k/frame -> ~500/frame).
-    dynamic_slab: Option<(usize, u32, u32)>,
+    dynamic_slab: Option<(usize, u64, u32, u32)>,
     /// With `DONNIE_SHARED_TABLES=1`: the slab's chunk, and every chunk this
     /// list made tables in or bound another list's tables from. A chunk's
     /// slots go back when the last list holding it has run.
@@ -691,8 +692,10 @@ impl State {
         host: &crate::descriptor::host::HostHeap,
         n: u32,
     ) -> Option<u32> {
-        if let Some((slab_heap, next, rem)) = &mut self.dynamic_slab
+        let id = host.id();
+        if let Some((slab_heap, slab_id, next, rem)) = &mut self.dynamic_slab
             && *slab_heap == heap_ptr
+            && *slab_id == id
             && *rem >= n
         {
             let first = *next;
@@ -704,17 +707,17 @@ impl State {
             && let Some(base) = host.dynamic(Self::DYNAMIC_SLAB)
         {
             if shared_tables_on() {
-                let chunk = std::sync::Arc::new(SharedChunk { heap: heap_ptr, first: base, n: Self::DYNAMIC_SLAB });
+                let chunk = std::sync::Arc::new(SharedChunk { heap: heap_ptr, id, first: base, n: Self::DYNAMIC_SLAB });
                 self.held.push(chunk.clone());
                 self.slab_chunk = Some(chunk);
             } else {
-                self.dynamic.push((heap_ptr, base, Self::DYNAMIC_SLAB));
+                self.dynamic.push((heap_ptr, id, base, Self::DYNAMIC_SLAB));
             }
-            self.dynamic_slab = Some((heap_ptr, base + n, Self::DYNAMIC_SLAB - n));
+            self.dynamic_slab = Some((heap_ptr, id, base + n, Self::DYNAMIC_SLAB - n));
             return Some(base);
         }
         let first = host.dynamic(n)?;
-        self.dynamic.push((heap_ptr, first, n));
+        self.dynamic.push((heap_ptr, id, first, n));
         Some(first)
     }
 
@@ -727,7 +730,7 @@ impl State {
     /// reads slots others may have taken (logged once).
     /// Drains dynamic descriptor table ranges into `out` and marks the list done
     /// so a whole flight's lists can release their slots under a single batch lock.
-    pub(crate) fn drain_tables_into(&mut self, out: &mut Vec<(usize, u32, u32)>) {
+    pub(crate) fn drain_tables_into(&mut self, out: &mut Vec<(usize, u64, u32, u32)>) {
         if self.tables_gone && self.dynamic.is_empty() {
             return;
         }
@@ -6346,6 +6349,8 @@ impl<T, const N: usize> std::ops::DerefMut for Few<T, N> {
 /// given back when the last list holding it lets it go.
 pub(crate) struct SharedChunk {
     heap: usize,
+    /// [`crate::descriptor::host::HostHeap::id`] the slots were taken from.
+    id: u64,
     first: u32,
     n: u32,
 }
@@ -6359,7 +6364,7 @@ impl SharedChunk {
 impl Drop for SharedChunk {
     fn drop(&mut self) {
         #[cfg(windows)]
-        crate::descriptor::release_dynamic_batch(&[(self.heap, self.first, self.n)]);
+        crate::descriptor::release_dynamic_batch(&[(self.heap, self.id, self.first, self.n)]);
     }
 }
 

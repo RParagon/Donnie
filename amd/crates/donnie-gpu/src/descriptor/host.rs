@@ -321,7 +321,15 @@ impl DynamicBits {
     }
 }
 
+/// Source of [`HostHeap::id`]s (0 is never given).
+static NEXT_HOST_HEAP_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 pub(crate) struct HostHeap {
+    /// Identity of this host heap instance, checked by [`HostHeap::release_many`]
+    /// so slots taken from a host heap whose title heap was freed and made
+    /// again at the same address are not freed in the new one (in-use slots
+    /// freed there: black or blocky smears). Upstream `JAXE_HEAP_ID_GUARD`.
+    id: u64,
     pub(crate) buffer_sweep: Mutex<crate::draw::BufferSweep>,
     pub(crate) buffer_frame: std::sync::atomic::AtomicU64,
     pub(crate) heap: ID3D12DescriptorHeap,
@@ -2139,6 +2147,7 @@ impl HostHeap {
             .flatten();
         let queued = std::sync::Arc::new(Queued::new(if sampler { 0 } else { count }));
         let h = HostHeap {
+            id: NEXT_HOST_HEAP_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             buffer_sweep: Mutex::default(),
             buffer_frame: std::sync::atomic::AtomicU64::new(u64::MAX),
             heap,
@@ -3329,18 +3338,28 @@ impl HostHeap {
         stale
     }
 
+    /// Identity of this host heap instance (see [`HostHeap::release_many`]).
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     /// Gives back `n` dynamic slots from `first` (an index [`dynamic`]
-    /// returned).
+    /// returned), only if `id` is this host heap's.
     ///
     /// [`dynamic`]: HostHeap::dynamic
     #[allow(dead_code)]
-    pub(crate) fn release(&self, first: u32, n: u32) {
-        self.release_many([(first, n)]);
+    pub(crate) fn release(&self, id: u64, first: u32, n: u32) {
+        self.release_many(id, [(first, n)]);
     }
 
     /// Gives back every `(first, n)` dynamic slot range under a single
-    /// `self.next` lock acquisition.
-    pub(crate) fn release_many(&self, ranges: impl IntoIterator<Item = (u32, u32)>) {
+    /// `self.next` lock acquisition, only if `id` is this host heap's: ranges
+    /// taken from an earlier host heap of the same title heap address are
+    /// left alone.
+    pub(crate) fn release_many(&self, id: u64, ranges: impl IntoIterator<Item = (u32, u32)>) {
+        if id != self.id {
+            return;
+        }
         let mut guard = self.next.lock().unwrap_or_else(|e| e.into_inner());
         let mut given_total = 0u32;
         for (first, n) in ranges {
@@ -3361,9 +3380,9 @@ impl HostHeap {
     /// Gives back a slice of `(first, n)` dynamic slot ranges under a single
     /// `self.next` lock acquisition.
     #[allow(dead_code)]
-    pub(crate) fn release_batch(&self, ranges: &[(u32, u32)]) {
+    pub(crate) fn release_batch(&self, id: u64, ranges: &[(u32, u32)]) {
         if !ranges.is_empty() {
-            self.release_many(ranges.iter().copied());
+            self.release_many(id, ranges.iter().copied());
         }
     }
 
@@ -7764,9 +7783,25 @@ mod tests {
         assert_eq!((a, b), (4, 4 + heap.dynamic - 100));
         // 40 left at the end: 50 do not fit until something is given back.
         assert_eq!(heap.dynamic(50), None);
-        heap.release(a, 50);
+        heap.release(heap.id(), a, 50);
         assert_eq!(heap.dynamic(50), Some(4));
         assert_eq!(heap.dynamic(40), Some(4 + heap.dynamic - 40));
+    }
+
+    #[test]
+    fn dynamic_slots_of_another_host_heap_are_not_released() {
+        let (Some(old), Some(heap)) = (HostHeap::new(false, 4), HostHeap::new(false, 4)) else {
+            return; // no host GPU
+        };
+        assert_ne!(old.id(), heap.id());
+        let all = heap.dynamic(heap.dynamic).unwrap();
+        // Slots taken from the earlier heap at the same title address: the
+        // new heap keeps its own (all still taken).
+        heap.release(old.id(), all, 50);
+        heap.release_batch(old.id(), &[(all, 10), (all + 20, 10)]);
+        assert_eq!(heap.dynamic(1), None);
+        heap.release(heap.id(), all, 50);
+        assert_eq!(heap.dynamic(50), Some(all));
     }
 
     #[test]
@@ -7782,17 +7817,17 @@ mod tests {
         assert_eq!((first, left, right, rest), (4, 5, 7, 9));
 
         // Reallocating the left half puts the cursor back in the middle.
-        heap.release(left, 2);
+        heap.release(heap.id(), left, 2);
         assert_eq!(heap.dynamic(2), Some(left));
-        heap.release(left, 2);
-        heap.release(right, 2);
+        heap.release(heap.id(), left, 2);
+        heap.release(heap.id(), right, 2);
         assert_eq!(heap.dynamic(4), Some(left));
         assert_eq!(heap.dynamic(1), None);
 
         // A free slot at each physical end does not form a two-slot range.
-        heap.release(first, 1);
+        heap.release(heap.id(), first, 1);
         let last = first + heap.dynamic - 1;
-        heap.release(last, 1);
+        heap.release(heap.id(), last, 1);
         assert_eq!(heap.dynamic(2), None);
     }
 

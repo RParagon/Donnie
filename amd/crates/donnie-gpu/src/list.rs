@@ -217,7 +217,7 @@ impl Detached {
         self._state.tables_done();
     }
 
-    pub(crate) fn drain_tables_into(&mut self, out: &mut Vec<(usize, u32, u32)>) {
+    pub(crate) fn drain_tables_into(&mut self, out: &mut Vec<(usize, u64, u32, u32)>) {
         self._state.drain_tables_into(out);
     }
 }

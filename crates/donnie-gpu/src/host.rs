@@ -66,8 +66,9 @@ pub(crate) struct Host {
     adapter: Option<IDXGIAdapter3>,
     /// 1-descriptor shader-visible fallback heaps bound when a command list
     /// omits a view or sampler heap while using directly-indexed root signatures.
-    fallback_view: OnceLock<Option<ID3D12DescriptorHeap>>,
-    fallback_sampler: OnceLock<Option<ID3D12DescriptorHeap>>,
+    /// Only a heap made is kept ([`made_once`]): an allocation failure can be retried.
+    fallback_view: OnceLock<ID3D12DescriptorHeap>,
+    fallback_sampler: OnceLock<ID3D12DescriptorHeap>,
     /// With [`relay_copy`]: the card's copy queue and the list for it, made
     /// once ([`Host::relay_copying`]); `None` inside if they could not be.
     relay_copying: OnceLock<Option<(Prelude, ID3D12CommandQueue)>>,
@@ -4100,6 +4101,10 @@ struct Deferred {
     /// Title textures whose upload the list's prelude records if the check at
     /// submission finds it due (`crate::texture::prelude_uploads`).
     prelude_uploads: Vec<crate::texture::PreludeUpload>,
+    /// Uploads other lists' texture passes recorded, claimed by this list's
+    /// prelude ahead of its own (`crate::texture::hoist`,
+    /// `DONNIE_THIN_UPLOAD_ORDER=1`): held as long.
+    hoisted_uploads: Vec<crate::texture::PreludeUpload>,
     /// Title textures whose staging buffer the list's prelude detiles on the
     /// card before the list copies from it (`crate::gpudetile`).
     detiles: Vec<std::sync::Arc<crate::texture::Staging>>,
@@ -4197,6 +4202,7 @@ impl Deferred {
         self.copies.clear();
         self.uploads.clear();
         self.prelude_uploads.clear();
+        self.hoisted_uploads.clear();
         self.upload_bytes = 0;
         self.kept.clear();
         self.bound.clear();
@@ -6722,6 +6728,7 @@ fn late_line(frames: f64) {
 }
 
 pub(crate) mod aside;
+pub(crate) mod heap_order;
 mod frame_log;
 pub(crate) mod awake;
 #[cfg(test)]
@@ -9296,6 +9303,16 @@ impl Host {
         if !publish {
             wait_sent();
         }
+        // With thin lists and `DONNIE_THIN_HEAP_ORDER=1` (off unless set):
+        // the refreshes heap buffer passes found, once the passes this
+        // submission's lists may have skipped have ended, go in front of its
+        // first list's steps, before anything plans or asks about them
+        // (`heap_order`).
+        if let Some(first) = runs.first()
+            && heap_order::on()
+        {
+            heap_order::take_into(first);
+        }
         next("submit: upscaling bookkeeping");
         // Upscalings these lists recorded, in submission order: the next
         // present tags the latest (frame generation).
@@ -9524,13 +9541,30 @@ impl Host {
         }
         next("submit: the lists' steps");
         batch.forwards = place::forwards(&air, runs);
+        // With thin lists and `DONNIE_THIN_UPLOAD_ORDER=1` (off unless set):
+        // the uploads that texture passes recorded, once the passes this
+        // submission's lists may have read slots of have ended, go on the
+        // prelude of its first title list, ahead of that list's own
+        // (`crate::texture::hoist`). (Our list of steps done on the card, if
+        // any, samples no title texture.)
+        let mut hoisted = if crate::texture::hoist::on() { crate::texture::hoist::take() } else { Vec::new() };
+        let first_title_run = usize::from(own.is_some());
         for (n, list) in runs.iter().enumerate() {
             list.run_deferred(&mut batch, &air, n, |i| {
                 own.as_ref().is_some_and(|own| own.takes(list, i)) || beside::has(&put_beside, list, i)
             });
             firsts.push(lists.len());
-            // (None unless `DONNIE_PRELUDE_UPLOADS=1`.)
-            let uploads = list.prelude_uploads(&mut batch);
+            let mut claimed = Vec::new();
+            if n == first_title_run && !hoisted.is_empty() {
+                claimed = list.claim_hoisted(&mut batch, std::mem::take(&mut hoisted));
+            }
+            // (None unless `DONNIE_PRELUDE_UPLOADS=1` or
+            // `DONNIE_THIN_UPLOAD_ORDER=1`.)
+            let mut uploads = list.prelude_uploads(&mut batch);
+            if !claimed.is_empty() {
+                claimed.append(&mut uploads);
+                uploads = claimed;
+            }
             if let Some(prelude) = list.prelude(&uploads, this_submission) {
                 lists.push(Some(prelude));
             }
@@ -10126,67 +10160,92 @@ impl Host {
 
     /// 1-descriptor shader-visible CBV/SRV/UAV fallback heap for directly-indexed root signatures.
     pub(crate) fn fallback_view_heap(&self) -> Option<&ID3D12DescriptorHeap> {
-        self.fallback_view
-            .get_or_init(|| {
-                // SAFETY: plain 1-descriptor shader-visible heap + null SRV initialization.
-                unsafe {
-                    let heap: ID3D12DescriptorHeap = self
-                        .device
-                        .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                            Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-                            NumDescriptors: 1,
-                            Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-                            NodeMask: 0,
-                        })
-                        .ok()?;
-                    let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
-                        Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT,
-                        ViewDimension: D3D12_SRV_DIMENSION_BUFFER,
-                        Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-                        Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                            Buffer: D3D12_BUFFER_SRV::default(),
-                        },
-                    };
-                    self.device.CreateShaderResourceView(
-                        None,
-                        Some(&desc),
-                        heap.GetCPUDescriptorHandleForHeapStart(),
-                    );
-                    Some(heap)
-                }
-            })
-            .as_ref()
+        made_once(&self.fallback_view, || {
+            // SAFETY: plain 1-descriptor shader-visible heap + null SRV initialization.
+            unsafe {
+                let heap: ID3D12DescriptorHeap = self
+                    .device
+                    .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                        Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                        NumDescriptors: 1,
+                        Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                        NodeMask: 0,
+                    })
+                    .ok()?;
+                let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
+                    Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT,
+                    ViewDimension: D3D12_SRV_DIMENSION_BUFFER,
+                    Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+                    Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                        Buffer: D3D12_BUFFER_SRV::default(),
+                    },
+                };
+                self.device.CreateShaderResourceView(
+                    None,
+                    Some(&desc),
+                    heap.GetCPUDescriptorHandleForHeapStart(),
+                );
+                Some(heap)
+            }
+        })
     }
 
     /// 1-descriptor shader-visible Sampler fallback heap for directly-indexed root signatures.
     pub(crate) fn fallback_sampler_heap(&self) -> Option<&ID3D12DescriptorHeap> {
-        self.fallback_sampler
-            .get_or_init(|| {
-                // SAFETY: plain 1-descriptor shader-visible sampler heap initialization.
-                unsafe {
-                    let heap: ID3D12DescriptorHeap = self
-                        .device
-                        .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                            Type: D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER,
-                            NumDescriptors: 1,
-                            Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-                            NodeMask: 0,
-                        })
-                        .ok()?;
-                    let desc = D3D12_SAMPLER_DESC {
-                        Filter: D3D12_FILTER_MIN_MAG_MIP_POINT,
-                        AddressU: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-                        AddressV: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-                        AddressW: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
-                        MaxLOD: f32::MAX,
-                        ..Default::default()
-                    };
-                    self.device
-                        .CreateSampler(&desc, heap.GetCPUDescriptorHandleForHeapStart());
-                    Some(heap)
-                }
-            })
-            .as_ref()
+        made_once(&self.fallback_sampler, || {
+            // SAFETY: plain 1-descriptor shader-visible sampler heap initialization.
+            unsafe {
+                let heap: ID3D12DescriptorHeap = self
+                    .device
+                    .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                        Type: D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER,
+                        NumDescriptors: 1,
+                        Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                        NodeMask: 0,
+                    })
+                    .ok()?;
+                let desc = D3D12_SAMPLER_DESC {
+                    Filter: D3D12_FILTER_MIN_MAG_MIP_POINT,
+                    AddressU: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+                    AddressV: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+                    AddressW: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+                    MaxLOD: f32::MAX,
+                    ..Default::default()
+                };
+                self.device
+                    .CreateSampler(&desc, heap.GetCPUDescriptorHandleForHeapStart());
+                Some(heap)
+            }
+        })
+    }
+}
+
+/// What `cell` holds, or what `make` makes, kept only if made: unlike `OnceLock<Option<T>>`, which keeps the first
+/// failure for the rest of the run, a failed attempt (a heap allocation refused under memory pressure) leaves `cell`
+/// empty and the next caller tries again (Darner aa657a4, from VIctory NVIDIA 5156288). Callers racing to make it all
+/// get the value published first; the others' are dropped.
+fn made_once<T>(cell: &OnceLock<T>, make: impl FnOnce() -> Option<T>) -> Option<&T> {
+    if let Some(value) = cell.get() {
+        return Some(value);
+    }
+    match make() {
+        Some(value) => Some(cell.get_or_init(|| value)),
+        // Another caller may have published one while this one failed.
+        None => cell.get(),
+    }
+}
+
+#[cfg(test)]
+mod made_once_tests {
+    use super::made_once;
+    use std::sync::OnceLock;
+
+    #[test]
+    fn a_failure_is_tried_again_and_a_success_is_kept() {
+        let cell = OnceLock::new();
+        assert_eq!(made_once(&cell, || None::<u32>), None);
+        assert_eq!(made_once(&cell, || Some(7)), Some(&7));
+        assert_eq!(made_once(&cell, || Some(9)), Some(&7), "kept, not made again");
     }
 }
 
@@ -12020,8 +12079,46 @@ impl HostList {
         batch.refresh_textures();
         waiting
             .into_iter()
-            .filter_map(|upload| upload.finish_refresh().map(|first| (upload, first)))
+            .filter_map(|upload| {
+                let first = upload.finish_refresh();
+                if upload.was_hoisted() {
+                    crate::texture::hoist::own_list(first.is_some());
+                }
+                first.map(|first| (upload, first))
+            })
             .collect()
+    }
+
+    /// At submission, after the list's steps: the uploads texture passes of
+    /// other lists recorded (`crate::texture::hoist::take`), claimed for this
+    /// list's prelude ahead of its own uploads, each with whether it is the
+    /// first upload into its host copy. Their staging buffers are refreshed
+    /// first, and those claimed are held until the list is reset. (Ported
+    /// from Darner, CodeFloe PR #302; only with `DONNIE_THIN_UPLOAD_ORDER=1`.)
+    fn claim_hoisted(
+        &self,
+        batch: &mut Batch,
+        hoisted: Vec<crate::texture::PreludeUpload>,
+    ) -> Vec<(crate::texture::PreludeUpload, bool)> {
+        for upload in &hoisted {
+            let staging = upload.staging();
+            if batch.texture_due(&staging) {
+                batch.due.push(staging);
+            }
+        }
+        batch.refresh_textures();
+        let total = hoisted.len();
+        let claimed: Vec<_> = hoisted
+            .into_iter()
+            .filter_map(|upload| upload.finish_refresh().map(|first| (upload, first)))
+            .collect();
+        crate::texture::hoist::claimed(claimed.len(), total - claimed.len());
+        let mut deferred = self.deferred();
+        for (upload, _) in &claimed {
+            upload.note_hoisted();
+            deferred.hoisted_uploads.push(upload.clone());
+        }
+        claimed
     }
 
     /// A copy source owned exclusively by this list until reset after its
@@ -14680,6 +14777,8 @@ impl Meter {
                 "placed texture views: {} writes of another view of the texture a slot showed (it kept the old view until the new was made)",
                 crate::descriptor::host::KEPT_VIEWS.load(Ordering::Relaxed)
             );
+            crate::texture::hoist::line();
+            heap_order::line();
             crate::tiles::status();
             {
                 let [queued, due, away, partly, oldest, again] =

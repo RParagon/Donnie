@@ -59,18 +59,17 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
     let tick = now();
     // A full pool can become idle while another subsystem needs the VRAM.
     // A busy allocator observes the new limit on its next allocation or tick.
+    // (What a sweep lets go of is released with the pool's lock let go: Release of a heap is slow, and the other
+    // threads would wait for it; Darner ff585c0.)
     for textures in [&TEXTURES, &SMALL] {
-        if let Ok(mut pool) = textures.try_lock() {
-            pool.reclaim(tick, texture_limit, true);
-        }
+        let retired = if let Ok(mut pool) = textures.try_lock() { pool.reclaim(tick, texture_limit, true) } else { Vec::new() };
+        drop(retired);
     }
-    if let Ok(mut pool) = STAGING.try_lock() {
-        pool.reclaim(tick, staging_limit, true);
-    }
+    let retired = if let Ok(mut pool) = STAGING.try_lock() { pool.reclaim(tick, staging_limit, true) } else { Vec::new() };
+    drop(retired);
     for buffers in [&UPLOADS, &SHARED] {
-        if let Ok(mut pool) = buffers.try_lock() {
-            pool.reclaim(tick, buffers_limit, true);
-        }
+        let retired = if let Ok(mut pool) = buffers.try_lock() { pool.reclaim(tick, buffers_limit, true) } else { Vec::new() };
+        drop(retired);
     }
     if stats_on() {
         static ASKED: AtomicU64 = AtomicU64::new(0);
@@ -380,7 +379,10 @@ impl<B: Clone> Pool<B> {
         ripe: Ripe,
         mut make: impl FnMut() -> Option<B>,
     ) -> Option<(Piece, B, bool)> {
-        let (i, start) = match self.cut(len, align, now, ripe)? {
+        let mut retired = Vec::new();
+        let found = self.cut(len, align, now, ripe, &mut retired);
+        drop(retired);
+        let (i, start) = match found? {
             Some(found) => found,
             None => {
                 if !self.may_grow(now) {
@@ -405,14 +407,15 @@ impl<B: Clone> Pool<B> {
     }
 
     /// Where a piece of `len` bytes was cut from a block there is: `None`
-    /// if it is never pooled, `Some(None)` if no block has room.
-    fn cut(&mut self, len: u64, align: u64, now: u64, ripe: Ripe) -> Option<Option<(usize, u64)>> {
+    /// if it is never pooled, `Some(None)` if no block has room. The caller owns the empty `retired` vector, so it
+    /// can release the blocks let go of after letting go of the pool's lock (Darner ff585c0).
+    fn cut(&mut self, len: u64, align: u64, now: u64, ripe: Ripe, retired: &mut Vec<B>) -> Option<Option<(usize, u64)>> {
         // With blocks made ahead, what would be an allocation of its own (and
         // new when the card first reads it) lies in one of those too.
         if len == 0 || len > if ripe.ahead > 0 { BLOCK } else { BLOCK / 2 } {
             return None;
         }
-        self.rested(now);
+        *retired = self.rested(now);
         let mut found = None;
         // The fullest block with room first ([`fullest_first`]), else the
         // first one with room.
@@ -503,12 +506,15 @@ impl<B: Clone> Pool<B> {
     }
 
     /// Makes the pieces that rested long enough free, and lets go of empty
-    /// blocks past [`SPARE`].
-    fn rested(&mut self, now: u64) {
-        self.reclaim(now, self.budget.load(Ordering::Relaxed), false);
+    /// blocks past [`SPARE`]. Returns their memory, to be dropped with the pool's lock let go.
+    fn rested(&mut self, now: u64) -> Vec<B> {
+        self.reclaim(now, self.budget.load(Ordering::Relaxed), false)
     }
 
-    fn reclaim(&mut self, now: u64, limit: usize, sweep: bool) {
+    /// The same with `limit` empty blocks kept; the memory of those let go is returned (dropped by the caller with
+    /// the lock let go).
+    fn reclaim(&mut self, now: u64, limit: usize, sweep: bool) -> Vec<B> {
+        let mut retired = Vec::new();
         let mut any = false;
         while let Some(&(ready, piece)) = self.resting.front()
             && ready <= now
@@ -530,7 +536,9 @@ impl<B: Clone> Pool<B> {
                 if block.as_ref().is_some_and(|b| b.free.whole(BLOCK)) {
                     spare += 1;
                     if spare > most {
-                        *block = None;
+                        if let Some(b) = block.take() {
+                            retired.push(b.memory);
+                        }
                         self.free_bytes -= BLOCK;
                         LET_GO[0].fetch_add(1, Ordering::Relaxed);
                         LET_GO[1].fetch_add(BLOCK, Ordering::Relaxed);
@@ -538,6 +546,7 @@ impl<B: Clone> Pool<B> {
                 }
             }
         }
+        retired
     }
 
     fn blocks(&self) -> usize {
@@ -687,14 +696,18 @@ fn take_from_with_growth<B: Clone + 'static>(
     mut make: impl FnMut() -> BlockGrowth<B>,
 ) -> Option<(Piece, B, bool)> {
     let first = ripe();
+    // Declared before the guard: early returns also let the lock go first.
+    let mut retired = Vec::new();
     let mut p = lock(pool);
-    let (i, start) = match p.cut(len, align, now(), first)? {
+    let (i, start) = match p.cut(len, align, now(), first, &mut retired)? {
         Some(found) => found,
         None => {
             if !p.may_grow(now()) {
                 return None;
             }
             drop(p);
+            // The memory let go goes back before a new block is asked of the driver.
+            drop(std::mem::take(&mut retired));
             let made = make();
             let mark = ripe().started;
             p = lock(pool);
@@ -715,6 +728,7 @@ fn take_from_with_growth<B: Clone + 'static>(
     }
     let taken = p.taken(i, start, len, first);
     drop(p);
+    drop(retired);
     if ahead {
         /// Counts the block as made (or not) even if `make` unwinds.
         struct Making<B: Clone + 'static>(&'static Mutex<Pool<B>>);

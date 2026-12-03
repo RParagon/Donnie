@@ -4407,6 +4407,70 @@ fn land() {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn host_fence_completion_rejects_removed_device() {
+    assert!(!fence_reached(u64::MAX, 1));
+    assert!(!fence_reached(u64::MAX, 0));
+    assert!(!fence_reached(6, 7));
+    assert!(fence_reached(7, 7));
+    assert!(fence_reached(8, 7));
+}
+
+#[cfg(test)]
+#[test]
+fn a_lost_device_is_named_not_its_fence_value() {
+    let lost = fence_short("relay", u64::MAX, 312_701);
+    assert!(lost.starts_with("relay: the device was lost before fence value 312701"), "{lost}");
+    assert!(!lost.contains("18446744073709551615"), "{lost}");
+    assert_eq!(fence_short("relay", 6, 7), "relay: fence 6 did not reach 7");
+}
+
+/// Whether a fence's completed value shows `target` run. `u64::MAX` is not
+/// a value the card reaches: it is what `GetCompletedValue` answers when the
+/// device is gone.
+fn fence_reached(completed: u64, target: u64) -> bool {
+    completed != u64::MAX && completed >= target
+}
+
+/// What [`wait_host_fence`] says when `target` was not reached. A lost
+/// device is named as such: its fences all read `u64::MAX`, and printed as
+/// a value it reads as an underflow of ours. Why it was lost, hung or
+/// reset, [`fail`] adds to the same line (`; device removed: ...`).
+fn fence_short(context: &str, completed: u64, target: u64) -> String {
+    if completed == u64::MAX {
+        format!("{context}: the device was lost before fence value {target} was reached (once it is, every fence reads u64::MAX)")
+    } else {
+        format!("{context}: fence {completed} did not reach {target}")
+    }
+}
+
+/// Waits for `target` on `fence` and reports what went wrong instead of
+/// carrying on: a failed `SetEventOnCompletion` or wait used to fall
+/// through to settling flights the card never ran (garbage in title
+/// memory, the real cause hidden), and a lost device (a completed value of
+/// `u64::MAX`) made every wait pass at once.
+///
+/// # Safety
+///
+/// `event` is the calling thread's own, never closed while it waits.
+unsafe fn wait_host_fence(fence: &ID3D12Fence, target: u64, event: HANDLE, context: &str) {
+    // SAFETY: the caller's fence and event, alive for the whole wait.
+    if let Err(e) = unsafe { fence.SetEventOnCompletion(target, event) } {
+        fail(format_args!("{context}: SetEventOnCompletion({target}) failed: {e}"));
+    }
+    // SAFETY: as above.
+    let status = unsafe { WaitForSingleObject(event, INFINITE) };
+    if status != windows::Win32::Foundation::WAIT_OBJECT_0 {
+        fail(format_args!("{context}: fence wait failed: {status:?}"));
+    }
+    // SAFETY: a plain query.
+    let completed = unsafe { fence.GetCompletedValue() };
+    if !fence_reached(completed, target) {
+        fail(format_args!("{}", fence_short(context, completed, target)));
+    }
+}
+
 /// The thread that settles the flights once the card has run them all
 /// ([`late`]): without it a bottom-of-pipe write would reach the title only
 /// at the next call that settles, and a title thread that polls such a
@@ -4446,14 +4510,10 @@ fn late_helper() {
         };
         // The card first, without the submission lock: the submitting
         // thread prepares and sends meanwhile.
+        #[cfg(feature = "diagnostics")]
+        let _card = crate::timeline::card_wait(Some(target));
         // SAFETY: our fence and event.
-        unsafe {
-            if host.fence.SetEventOnCompletion(target, event).is_ok() {
-                #[cfg(feature = "diagnostics")]
-                let _card = crate::timeline::card_wait(Some(target));
-                WaitForSingleObject(event, INFINITE);
-            }
-        }
+        unsafe { wait_host_fence(&host.fence, target, event, "late helper") };
         {
             let mut submitted = host.submitted.lock().unwrap_or_else(|e| e.into_inner());
             // Something newer went up meanwhile: the card is waited for
@@ -4587,7 +4647,9 @@ fn relay_worker() {
                     .collect();
                 // SAFETY: a plain query.
                 let completed = unsafe { host.fence.GetCompletedValue() };
-                let n = landable(&fences, completed);
+                // A lost device reads `u64::MAX`: nothing is landed off it,
+                // the wait below names the loss ([`wait_host_fence`]).
+                let n = if completed == u64::MAX { 0 } else { landable(&fences, completed) };
                 if n == 0 {
                     // The first thing is a flight the card has not run.
                     break Err(fences[0].unwrap_or(0));
@@ -4619,14 +4681,7 @@ fn relay_worker() {
                 #[cfg(feature = "diagnostics")]
                 let _card = crate::timeline::card_wait(Some(target));
                 // SAFETY: the host's fence and this thread's event.
-                let waited = unsafe {
-                    host.fence.SetEventOnCompletion(target, event).map(|()| {
-                        WaitForSingleObject(event, INFINITE);
-                    })
-                };
-                if waited.is_err() {
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                }
+                unsafe { wait_host_fence(&host.fence, target, event, "relay") };
                 RELAY_STATS[2].fetch_add(waiting.elapsed().as_micros() as u64, Ordering::Relaxed);
             }
         }

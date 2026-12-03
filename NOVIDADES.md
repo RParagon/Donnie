@@ -1,6 +1,13 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Mais duas correções do Darner, sem custo de memória nem de fps:
+  - um heap reserva de descritores que não pôde ser criado (com a memória de vídeo cheia) é tentado de novo, e o desenho espera até os dois heaps existirem (antes ligava só um, e a placa caía: "device removed"; do VIctory NVIDIA);
+  - o pool de memória devolve ao driver os blocos que solta depois de largar a trava, inclusive antes de pedir um bloco novo (menos travadas das outras threads).
+- Correção (em teste, desligada por padrão) para os piscos de pele preta e cartazes sem transparência com as listas finas: os envios de texturas e as atualizações do heap passam a seguir a ordem de envio das listas. Fica desligada porque um envio pode esperar até 50 ms; para ligar, use `DONNIE_THIN_UPLOAD_ORDER=1` e `DONNIE_THIN_HEAP_ORDER=1`. Trazida do Darner (PR #302).
+- Donnie AMD: duas proteções que o Donnie NVIDIA já tinha: os espaços de descritor devolvidos só ao heap de onde saíram (um heap novo criado no mesmo lugar recebia de volta espaços em uso: manchas pretas), e a espera pela placa para quando ela cai, em vez de seguir como se o trabalho tivesse rodado.
+
+## 0.1.4
 - Correções trazidas do Darner (o VIctory NVIDIA com o nome novo), todas sem custo de memória nem de fps:
   - a janela de desenhos indiretos não lê mais além do fim dos argumentos, e os envios divididos fazem a preparação de antes do envio (risco de "device removed");
   - a memória do jogo não dá mais o mesmo número de página duas vezes em sessões longas;
