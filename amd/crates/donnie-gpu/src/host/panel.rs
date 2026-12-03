@@ -1243,9 +1243,14 @@ mod tests {
             let pitch = (width * 4).next_multiple_of(256) as usize;
             let packed = canvas.pack(scale, DXGI_FORMAT_R10G10B10A2_UNORM, pitch);
             assert_eq!(packed.len(), pitch * height as usize);
+            // the Donnie's stripe in the corner (pink, 3 px wide at 1x), the background right after it
+            let mut stripe = [0u8; 4];
+            encode(DXGI_FORMAT_R10G10B10A2_UNORM, PINK, &mut stripe);
+            assert_eq!(&packed[0..4], &stripe);
             let mut border = [0u8; 4];
             encode(DXGI_FORMAT_R10G10B10A2_UNORM, BG, &mut border);
-            assert_eq!(&packed[0..4], &border);
+            let after = (3 * scale * 4) as usize;
+            assert_eq!(&packed[after..after + 4], &border);
         }
     }
 
