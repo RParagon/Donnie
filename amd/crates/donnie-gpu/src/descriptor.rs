@@ -901,39 +901,41 @@ pub(crate) fn with_heap<T>(heap: usize, f: impl FnOnce(&Heap) -> T) -> Option<T>
 }
 
 /// Gives back dynamic slots of the host heap behind the title heap at
-/// `heap`, if that heap still exists.
+/// `heap`, if that host heap instance (`id`) still exists.
 #[cfg(windows)]
 #[allow(dead_code)]
-pub(crate) fn release_dynamic(heap: usize, first: u32, n: u32) {
+pub(crate) fn release_dynamic(heap: usize, id: u64, first: u32, n: u32) {
     let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
     if heaps.iter().any(|&(_, _, h)| h == heap)
         // SAFETY: registered heaps are live (removed when dropped).
         && let Some(Some(host)) = unsafe { &*(heap as *const Heap) }.host.get()
     {
-        host.release(first, n);
+        host.release(id, first, n);
     }
 }
 
-/// Gives back a batch of `(heap, first, n)` dynamic slot ranges, taking
-/// `SHADER_HEAPS` once and each host heap lock once per contiguous run.
+/// Gives back a batch of `(heap, id, first, n)` dynamic slot ranges, taking
+/// `SHADER_HEAPS` once and each host heap lock once per contiguous run of the
+/// same `(heap, id)`. Ranges whose host heap instance `id` is gone (the title
+/// heap was freed and made again at the same address) are skipped.
 #[cfg(windows)]
-pub(crate) fn release_dynamic_batch(items: &[(usize, u32, u32)]) {
+pub(crate) fn release_dynamic_batch(items: &[(usize, u64, u32, u32)]) {
     if items.is_empty() {
         return;
     }
     let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
     let mut start = 0;
     while start < items.len() {
-        let heap = items[start].0;
+        let (heap, id, _, _) = items[start];
         let mut end = start + 1;
-        while end < items.len() && items[end].0 == heap {
+        while end < items.len() && items[end].0 == heap && items[end].1 == id {
             end += 1;
         }
         if heaps.iter().any(|&(_, _, h)| h == heap)
             // SAFETY: registered heaps are live (removed when dropped).
             && let Some(Some(host)) = unsafe { &*(heap as *const Heap) }.host.get()
         {
-            host.release_many(items[start..end].iter().map(|&(_, first, n)| (first, n)));
+            host.release_many(id, items[start..end].iter().map(|&(_, _, first, n)| (first, n)));
         }
         start = end;
     }
