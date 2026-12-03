@@ -3,7 +3,8 @@
 # O Donnie AMD é a pasta amd/ deste repositório: o jaxe AMD (eikkapine/jaxe, branch amd; GPL-3.0), que hoje é o port
 # que mais funciona nas placas AMD pelo painel do launcher, com o nome do Donnie, a trava do launcher e a marca.
 #
-# Run workflow (Actions > "Donnie AMD: versão") com a versão (ex.: 0.1.0). Sai a release donnie-amd-v<versão> com:
+# Run workflow (Actions > "Donnie AMD: versão") com a versão (ex.: 0.1.0). Sai a release donnieamd-v<versão> com (a tag NÃO começa com "donnie-": o launcher
+# procura as do Donnie NVIDIA por esse começo, e uma do AMD seria oferecida para quem tem NVIDIA):
 #   donnie-amd-<versão>-windows.zip   donnie.exe, donnie.ps1, "Donnie Launcher.cmd", D3D12\D3D12Core.dll (Windows 10),
 #                                     fidelityfx\ (o FSR da AMD), LICENSE, THIRD-PARTY.md, version.txt
 #   donnie-amd-v<versão>-source.zip   o código-fonte daquela versão (GPL-3.0)
@@ -137,6 +138,6 @@ jobs:
           VERSAO: ${{ inputs.versao || '0.0.0-teste' }}
         run: |
           set -euo pipefail
-          gh release create "donnie-amd-v$VERSAO" donnie-amd-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+          gh release create "donnieamd-v$VERSAO" donnie-amd-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_REF_NAME" --title "Donnie AMD $VERSAO" \
             --notes "Donnie AMD $VERSAO (placas AMD RX 6000 ou mais nova) para o Launcher do Rafa. Abra pelo launcher (port Donnie, AMD). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-amd-v$VERSAO-source.zip."
