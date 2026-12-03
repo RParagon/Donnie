@@ -1,0 +1,3 @@
+cargo::rustc-check-cfg=cfg(agility_runtime)
+cargo::rerun-if-env-changed=DONNIE_ALLOW_INBOX_D3D12
+cargo::rerun-if-changed=build.rs
