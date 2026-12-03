@@ -1,6 +1,8 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Aberto pelo Launcher do Rafa, o Donnie baixa sozinho, uma vez, os arquivos do FSR 3 da AMD quando a geração de quadros vai usar ele (antes ficava desligada sem aviso: "AMD's FSR 3 files were not found").
+- "Comparar na placa de (KB)" (F1 > VELOCIDADE) ganhou 4, 8, 16 e 32 KB, pedido de um jogador.
 - A aba CONTROLES voltou ao F1: "Teclado e mouse" (ligar e desligar dentro do jogo), sensibilidade do mouse, ícones de controle, câmera atrás do veículo, inverter e prender o mouse, e as teclas. São as mesmas opções que o CONFIGURAR do Launcher do Rafa mostra (ele lê a lista do próprio Donnie), então o jogo e o launcher batem.
 - O painel de números (F3) também ganhou a cara do Donnie, com todos os números de antes: o cabeçalho "DONNIE PAINEL", a faixa rosa e laranja, os títulos com a marca laranja, o FPS grande na cor do desempenho e os gráficos dos últimos 2 minutos nas cores da marca.
 - O mostrador de FPS (F1 > SISTEMA > FPS no canto da tela) ganhou a cara do Donnie: a faixa rosa e laranja, "DONNIE" e o número com a cor do desempenho (verde-água de 55 para cima, branco de 28, laranja de 18, rosa abaixo), e a geração de quadros em verde-água.
