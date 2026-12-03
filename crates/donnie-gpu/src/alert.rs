@@ -5,6 +5,12 @@
 //! after it last showed, and is said in the log as `in-game alert: <name>` (the launcher reads
 //! that after a crash to say what went wrong). `DONNIE_ALERTS=0`: none; `DONNIE_ALERTS=test-card`
 //! (`test-ram`, `test-commit`): that one, once, half a minute into the run (to see how it looks).
+//!
+//! The commit alert is also said early, once a run, when Windows can promise less than
+//! `DONNIE_LOW_COMMIT_MB` more (default 2048; `0`: not): the memory guard's own alert only
+//! comes after compiles were held back for 15 s, and by then allocations may already fail in
+//! the whole process (Darner 8f19e38: crashes with no card error and menus put off came from a
+//! page file too small). Read with the look at the RAM, every [`POLL_MS`]: no call of its own.
 
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::time::Duration;
@@ -64,16 +70,61 @@ fn off() -> bool {
 }
 
 /// `kind` is to be said, unless it showed less than [`AGAIN_MS`] ago or another is waiting.
-pub(crate) fn raise(kind: Kind) {
+/// Whether it now waits to show.
+pub(crate) fn raise(kind: Kind) -> bool {
     if off() {
-        return;
+        return false;
     }
     let now = crate::host::now_ms();
     if !due(LAST[kind as usize].load(Ordering::Relaxed), now) {
+        return false;
+    }
+    let taken = PENDING.compare_exchange(0, kind as u8, Ordering::Relaxed, Ordering::Relaxed).is_ok();
+    if taken {
+        tracing::warn!(alert = kind.name(), card_taken_mb = CARD_TAKEN_MB.load(Ordering::Relaxed), "in-game alert: {}", kind.name());
+    }
+    taken
+}
+
+/// The commit floor when no switch names one ([`low_commit_floor`]).
+const LOW_COMMIT_MB: u64 = 2048;
+
+/// Under how many bytes of commit Windows can still promise the commit alert is said early
+/// (`DONNIE_LOW_COMMIT_MB`, default 2048; 0: not watched).
+fn low_commit_floor() -> u64 {
+    static FLOOR: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *FLOOR.get_or_init(|| low_commit_floor_of(std::env::var("DONNIE_LOW_COMMIT_MB").ok().as_deref()))
+}
+
+/// The floor a switch's value names, in bytes; not a number: the default.
+fn low_commit_floor_of(mb: Option<&str>) -> u64 {
+    mb.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(LOW_COMMIT_MB).saturating_mul(1 << 20)
+}
+
+/// Whether `free_commit` is under `floor` (a floor of 0 is never reached).
+fn commit_low(free_commit: u64, floor: u64) -> bool {
+    floor > 0 && free_commit < floor
+}
+
+/// Says the commit alert early, once a run, with `free_commit` and `free_physical` bytes left
+/// (the log line once; the card on the picture as soon as no other alert is in its way).
+fn low_commit(free_commit: u64, free_physical: u64) {
+    static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let floor = low_commit_floor();
+    if SHOWN.load(Ordering::Relaxed) || !commit_low(free_commit, floor) {
         return;
     }
-    if PENDING.compare_exchange(0, kind as u8, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
-        tracing::warn!(alert = kind.name(), card_taken_mb = CARD_TAKEN_MB.load(Ordering::Relaxed), "in-game alert: {}", kind.name());
+    if !LOGGED.swap(true, Ordering::Relaxed) {
+        tracing::warn!(
+            free_commit_mb = free_commit >> 20,
+            free_physical_mb = free_physical >> 20,
+            floor_mb = floor >> 20,
+            "Windows is almost out of commit: allocations may fail and the process end; make the page file larger (DONNIE_LOW_COMMIT_MB; 0 off)"
+        );
+    }
+    if raise(Kind::Commit) {
+        SHOWN.store(true, Ordering::Relaxed);
     }
 }
 
@@ -137,8 +188,11 @@ pub(crate) fn poll(card: impl FnOnce() -> Option<(u64, u64)>) {
     let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
     // SAFETY: a sized structure.
-    if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 && lasted(Kind::Ram, ram_short(m.ullAvailPhys, m.ullTotalPhys)) {
-        raise(Kind::Ram);
+    if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 {
+        low_commit(m.ullAvailPageFile, m.ullAvailPhys);
+        if lasted(Kind::Ram, ram_short(m.ullAvailPhys, m.ullTotalPhys)) {
+            raise(Kind::Ram);
+        }
     }
     let taken = card().and_then(|(dedicated, budget)| card_taken(dedicated, budget));
     if let Some(taken) = taken {
@@ -197,6 +251,21 @@ mod tests {
         // A 4 GB card is too small to say a fifth of it apart from Windows' own.
         assert_eq!(card_taken(2 * GB, GB), None);
         assert_eq!(card_taken(16 * GB, 0), None);
+    }
+
+    #[test]
+    fn the_commit_floor_is_the_switch_or_the_default() {
+        assert_eq!(low_commit_floor_of(None), LOW_COMMIT_MB << 20);
+        assert_eq!(low_commit_floor_of(Some("x")), LOW_COMMIT_MB << 20);
+        assert_eq!(low_commit_floor_of(Some(" 512 ")), 512 << 20);
+        assert_eq!(low_commit_floor_of(Some("0")), 0);
+    }
+
+    #[test]
+    fn commit_under_the_floor_is_low_and_zero_is_off() {
+        assert!(commit_low(GB, 2 * GB));
+        assert!(!commit_low(3 * GB, 2 * GB));
+        assert!(!commit_low(0, 0));
     }
 
     #[test]
