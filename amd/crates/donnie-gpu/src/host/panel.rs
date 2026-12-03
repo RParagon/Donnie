@@ -39,18 +39,18 @@ const HISTORY: usize = 172;
 /// at most a second old.
 const UPLOADS: usize = 4;
 
-// Palette (sRGB 0..255).
-const BG: [u8; 3] = [14, 14, 16];
+// Palette (sRGB 0..255): as cores do Donnie (o azul-noite, o rosa, o laranja e o verde-água da marca).
+const BG: [u8; 3] = [14, 11, 42];
 /// Monitoring-overlay text colours: names, values, FPS label.
-const CYAN: [u8; 3] = [120, 220, 230];
-const ORANGE_T: [u8; 3] = [245, 140, 50];
-const PINK: [u8; 3] = [240, 90, 160];
-const BAR_BG: [u8; 3] = [38, 38, 42];
-const WHITE: [u8; 3] = [236, 236, 238];
-const MUTED: [u8; 3] = [150, 150, 156];
-/// AMD red marks the good state (was green); slower frames darker red, spikes gray.
-const YELLOW: [u8; 3] = [196, 62, 66];
-const ORANGE: [u8; 3] = [140, 46, 50];
+const CYAN: [u8; 3] = [36, 214, 197];
+const ORANGE_T: [u8; 3] = [255, 138, 42];
+const PINK: [u8; 3] = [255, 47, 147];
+const BAR_BG: [u8; 3] = [28, 22, 70];
+const WHITE: [u8; 3] = [247, 243, 232];
+const MUTED: [u8; 3] = [178, 170, 214];
+/// The progress fill and the banner's title (the brand's pink), and the banner's edge (its orange).
+const YELLOW: [u8; 3] = [255, 47, 147];
+const ORANGE: [u8; 3] = [255, 138, 42];
 
 fn asked() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -663,6 +663,9 @@ fn upscale_labels(s: &Snapshot) -> (String, String) {
 /// value + small unit, an FPS row, a frame-time line), on a dark strip.
 fn paint_hud(s: &Snapshot) -> Canvas {
     let mut c = Canvas::new(BASE_W, BASE_H, BG);
+    // A faixa do Donnie à esquerda: rosa em cima, laranja embaixo.
+    c.rect(0, 0, 3, BASE_H / 2, PINK);
+    c.rect(0, BASE_H / 2, 3, BASE_H - BASE_H / 2, ORANGE_T);
     // Big value then its small unit; returns the next x.
     let val = |c: &mut Canvas, x: u32, y: u32, color: [u8; 3], v: &str, unit: &str| -> u32 {
         let x = c.text(x, y, 2, color, v);
@@ -691,7 +694,15 @@ fn paint_hud(s: &Snapshot) -> Canvas {
     // Row 4: FPS | 1% low | GPU ms | frame time.
     c.text(col1, 62, 2, PINK, "FPS");
     let shown_fps = s.fg_out_fps.unwrap_or(s.fps);
-    val(&mut c, 70, 58, WHITE, &format!("{:.0}", shown_fps.round()), "FPS");
+    // O número na cor do desempenho, como o mostrador do Donnie: verde-água de 55 para cima, branco de 28,
+    // laranja de 18, rosa abaixo.
+    let rate = match shown_fps {
+        f if f >= 55.0 => CYAN,
+        f if f >= 28.0 => WHITE,
+        f if f >= 18.0 => ORANGE_T,
+        _ => PINK,
+    };
+    val(&mut c, 70, 58, rate, &format!("{:.0}", shown_fps.round()), "FPS");
     val(&mut c, col2 + 4, 58, WHITE, &format!("{:.0}", s.low1_fps.round()), "1%");
     val(&mut c, col3, 58, WHITE, &format!("{:.1}", s.gpu_ms), "GPU");
     val(&mut c, col4, 58, WHITE, &format!("{:.1}", s.frame_ms), "MS");

@@ -15,6 +15,12 @@ Ser o port com mais compatibilidade e menos quedas, em qualquer PC. O Donnie jun
 - **Configurações:** variáveis `DONNIE_*` e o arquivo `donnie-settings.txt` (o menu F1 e o launcher usam o mesmo).
 - **Atualiza pelo launcher.**
 
+## Donnie AMD
+
+O Donnie também tem um pacote para placas AMD (RX 6000 ou mais nova), na pasta [amd/](amd/): a base é o jaxe AMD, o port
+que mais funciona nas AMD pelos dados do launcher, com a marca e a trava do Donnie. No Launcher do Rafa é o mesmo port
+Donnie, com a troca NVIDIA / AMD. Sai pelo workflow "Donnie AMD: versão", em releases `donnieamd-v<versão>`.
+
 ## Compilar
 
 Windows, com o Rust da versão de `rust-toolchain.toml`:
