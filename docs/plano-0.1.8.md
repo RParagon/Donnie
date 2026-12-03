@@ -20,3 +20,9 @@ Detalhes, evidências e riscos de cada item: [estudo-leila-darner-sixmoon.md](es
 - A devolução de memória do Leila ligada por padrão no Donnie NVIDIA (melhora o número do painel, não a memória de verdade).
 - `PAGE_BUFFERS`, `TEX_PARK` e o que os autores deixam desligado esperando teste.
 - `BAKE_SETTLE` volta a vir ligado só se os números da 0.1.7 mostrarem que ela não era o problema.
+
+## Pré-compilar menos vezes (Donnie + launcher)
+O Donnie já guarda o que pré-compilou entre versões: as traduções dos shaders só mudam quando o tradutor muda (`crates/donnie-gpu/build.rs` tira uma impressão do `donnie-shader`, do `shader_cache.rs`, do `Cargo.lock` sem as versões próprias e do toolchain), e o `warm` pula os pipelines já feitos com a mesma impressão, o mesmo driver, a mesma placa e o mesmo caminho do programa. Mas o launcher pede "Donnie novo: refazer" a cada versão nova.
+1. Donnie: `donnie_gpu::TRANSLATOR` (o `env!("DONNIE_TRANSLATOR")`) no `launcher-data`, campo `"translator"`.
+2. Launcher: guardar o `translator` no `PreloadRecord` e, numa versão nova com o mesmo tradutor (e o mesmo driver), não marcar os shaders como desatualizados nem pedir o preparar antes de jogar.
+Vale também para o Donnie AMD se o `amd/` tiver a mesma impressão do tradutor (conferir). Nos outros ports o launcher não tem como saber se o tradutor mudou.
