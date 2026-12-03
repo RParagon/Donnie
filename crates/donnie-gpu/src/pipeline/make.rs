@@ -619,15 +619,14 @@ fn character_wait() -> bool {
 /// Skinned pipelines seen ([`character_wait`]).
 static CHARACTERS: AtomicU64 = AtomicU64::new(0);
 
-/// `DONNIE_SCREEN_EARLY=1`: a pass over the screen goes in the screen list
-/// when the title creates it, not only once a draw asks for it, so it is not
-/// queued behind the slow list or behind the requests of other draws. Screen
-/// passes had sat 104 s in the queue behind about 2,100 slow-list creates,
-/// their waits ran out 10 s at a time, and the title's 30 s watchdog killed
-/// it. Off by default.
+/// `DONNIE_SCREEN_EARLY` (on by default; `=0` turns it off): a pass over the screen goes in the
+/// screen list when the title creates it, not only once a draw asks for it, so it is not queued
+/// behind the slow list or behind the requests of other draws. Screen passes had sat 104 s in the
+/// queue behind about 2,100 slow-list creates, their waits ran out 10 s at a time, and the title's
+/// 30 s watchdog killed it. On by default as in Darner (CodeFloe PR #193, merge 13b1277).
 fn screen_early() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DONNIE_SCREEN_EARLY").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("DONNIE_SCREEN_EARLY").is_none_or(|v| v != "0"))
 }
 
 /// Pipelines queued and not made yet.

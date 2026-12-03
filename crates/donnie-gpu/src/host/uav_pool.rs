@@ -171,15 +171,28 @@ fn retire_uavs_at(buffers: Vec<(ID3D12Resource, u64)>, started: u64, finished: u
         .push_back((started, buffers));
 }
 
+/// Selects every completed batch, preserving arrival order among the batches selected and among
+/// those still waiting. Producers sample the submission number before locking the queue, so
+/// arrival order need not be fence order: a batch "from the future" at the front held every
+/// completed one behind it, and their scratch memory never went back to the pool (Darner 15a7a72).
+fn take_completed<T>(retired: &mut VecDeque<(u64, Vec<T>)>, finished: u64) -> Vec<Vec<T>> {
+    let mut ready = Vec::new();
+    retired.retain_mut(|(at, list)| {
+        if *at <= finished {
+            ready.push(std::mem::take(list));
+            false
+        } else {
+            true
+        }
+    });
+    ready
+}
+
 /// Drains UAV batches whose in-flight submission fence `finished` has completed.
 pub(super) fn drain_retired_uavs(finished: u64) {
-    let ready: Vec<Vec<(ID3D12Resource, u64)>> = {
+    let ready = {
         let mut retired = RETIRED_UAVS.lock().unwrap_or_else(|e| e.into_inner());
-        let n = retired.iter().take_while(|(at, _)| *at <= finished).count();
-        if n == 0 {
-            return;
-        }
-        retired.drain(..n).map(|(_, list)| list).collect()
+        take_completed(&mut retired, finished)
     };
     for list in ready {
         give_uavs(list);
@@ -272,6 +285,16 @@ fn account_trimmed(trimmed: Vec<(ID3D12Resource, u64)>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn completed_uav_batches_behind_future_head_are_selected() {
+        let mut retired = std::collections::VecDeque::from([(120, vec!["future"]), (100, vec!["a", "b"]), (110, vec!["c"])]);
+        assert_eq!(super::take_completed(&mut retired, 110), vec![vec!["a", "b"], vec!["c"]]);
+        assert_eq!(retired, std::collections::VecDeque::from([(120, vec!["future"])]));
+        assert!(super::take_completed(&mut retired, 119).is_empty());
+        assert_eq!(super::take_completed(&mut retired, 120), vec![vec!["future"]]);
+        assert!(retired.is_empty());
+    }
+
     use super::*;
     use std::time::Instant;
 

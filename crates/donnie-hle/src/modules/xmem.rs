@@ -1138,6 +1138,10 @@ impl Pages {
         REUSING.call_once(|| {
             tracing::info!("page numbers reach the title's 21 bits: freed ones given again");
         });
+        // From here on numbers come from the free runs only: those never given, from `next_page`
+        // up, count as free there, and a later `take` that fit in order gave one of them a second
+        // time (two sections behind one page number; Darner 63986c3, PR #150).
+        self.next_page = PAGE_LIMIT;
         let mut used: Vec<usize> = self.pages.keys().copied().collect();
         used.sort_unstable();
         free_run(used, len)
@@ -4356,6 +4360,15 @@ mod tests {
         // Then the lowest free run, still packed into 21 bits.
         assert_eq!(table.take(3), Some(FIRST_PAGE));
         assert_eq!(table.take(usize::MAX), None);
+        // A run taken when the numbers left in order are too few may hold those numbers: they are
+        // never given in order after it (Darner 63986c3).
+        let mut table = Pages {
+            next_page: PAGE_LIMIT - 2 * FRAMES,
+            pages: HashMap::new(),
+        };
+        assert_eq!(table.take(3), Some(FIRST_PAGE));
+        assert_eq!(table.next_page, PAGE_LIMIT);
+        assert_eq!(table.take(1), Some(FIRST_PAGE), "from the free runs, not past them");
         let f = |k: usize| FIRST_PAGE + k * FRAMES;
         assert_eq!(free_run([f(0), f(1), f(3)], FRAMES), Some(f(2)));
         assert_eq!(free_run([f(0), f(1), f(3)], 2 * FRAMES), Some(f(4)));
