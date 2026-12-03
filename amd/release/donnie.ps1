@@ -18,7 +18,9 @@ if (-not (Test-Path -LiteralPath $Ini) -and (Test-Path -LiteralPath $LegacyIni))
 function Read-TitleInfo($dir) {
     $cfg = if ($dir) { Join-Path $dir 'MicrosoftGame.Config' } else { $null }
     if (-not $cfg -or -not (Test-Path -LiteralPath $cfg)) { return $null }
-    $text = Get-Content -LiteralPath $cfg -Raw
+    # an empty file (seen on a player's PC) gives $null, and [regex]::Match($null) throws: no title then
+    $text = [string](Get-Content -LiteralPath $cfg -Raw)
+    if (-not $text) { return $null }
     $exe = [regex]::Match($text, '<Executable\s+Name="([^"]+)"').Groups[1].Value
     $id = [regex]::Match($text, '<TitleId>\s*([0-9A-Fa-f]+)\s*</TitleId>').Groups[1].Value
     if (-not $exe) { return $null }
