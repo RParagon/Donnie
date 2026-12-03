@@ -19,6 +19,11 @@ pub fn allowed(launcher: Option<&OsStr>, dev: Option<&OsStr>) -> bool {
     on(launcher) || on(dev)
 }
 
+/// Se este processo foi aberto pelo Launcher do Rafa (a variável que ele põe), e não por quem desenvolve.
+pub fn from_launcher() -> bool {
+    std::env::var_os(LAUNCHER_VAR).is_some_and(|v| v == "1")
+}
+
 /// Se o comando abre o jogo (e por isso precisa do launcher): `play`, `run`, o próprio launcher, a
 /// instalação e o duplo clique (sem nada depois do nome). Os outros (warm, translate, census, inspect...)
 /// são ferramentas e rodam sem ele: um aviso em janela travaria os testes, que rodam o donnie.exe direto.

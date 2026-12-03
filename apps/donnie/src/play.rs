@@ -1010,6 +1010,16 @@ pub(crate) fn get_fsr() -> Result<()> {
 fn offer_fsr(card: &str) {
     let Ok(to) = amd_home() else { return };
     let declined = to.join("declined");
+    // Donnie: aberto pelo Launcher do Rafa não há terminal para perguntar, e a geração de quadros ficava desligada
+    // calada ("AMD's FSR 3 files were not found"). Quem jogou pelo launcher já escolheu jogar com ela: baixa uma vez,
+    // como o launcher faz no Darner (os arquivos são os da própria AMD, ~30 MB).
+    if !declined.exists() && crate::donnie::from_launcher() {
+        println!("AMD FSR 3 files for frame generation: fetching them once (AMD's own, about 30 MB)...");
+        if let Err(e) = fetch_fsr(&to) {
+            println!("{e:#}");
+        }
+        return;
+    }
     if declined.exists() || !crate::launcher::interactive() {
         println!("No AMD FSR 3 files: frame generation stays off on this card (`donnie get-fsr` fetches them).");
         return;

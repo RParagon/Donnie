@@ -251,9 +251,10 @@ const T: Texts = Texts {
 #[cfg(test)]
 const TABS: usize = 6;
 const CONTROLS_TAB: usize = 3;
-/// The tabs F1 shows: not CONTROLS, whose settings and keys are the launcher's Controls page
-/// (2026-12-01: one place for them). Its items stay listed for the launcher (`launcher_json`).
-const F1_TABS: [usize; 5] = [0, 1, 2, 4, 5];
+/// The tabs F1 shows: all of them. Donnie (2026-12-03): CONTROLES volta ao F1 (o sixmoon tinha tirado, para ficar
+/// só na página de controles do launcher dele): os jogadores pediam o "Teclado e mouse" dentro do jogo, e o
+/// Launcher do Rafa mostra as mesmas opções no CONFIGURAR (a lista do `launcher_json`), então os dois batem.
+const F1_TABS: [usize; 6] = [0, 1, 2, CONTROLS_TAB, 4, 5];
 
 /// The tab `step` places from `tab` among [`F1_TABS`].
 fn f1_tab_after(tab: usize, step: isize) -> usize {
@@ -346,7 +347,7 @@ const ITEMS: &[Item] = &[
         about: L3("Cópias que precisam do que a placa escreveu são feitas na própria placa em vez de esperar. 2 = tudo.", "Copies that need what the card wrote are done on the card instead of waiting. 2 = all.", "Las copias que necesitan lo que escribió la tarjeta se hacen en la tarjeta en vez de esperar. 2 = todo.") },
     Item { var: "DONNIE_INDIRECT_BATCH", tab: 2, label: L3("Lote de desenhos indiretos", "Indirect batch", "Lote de dibujos indirectos"), values: STAGES, live: false,
         about: L3("Agrupa os desenhos indiretos. 2 = tudo.", "Batches the indirect draws. 2 = all.", "Agrupa los dibujos indirectos. 2 = todo.") },
-    Item { var: "DONNIE_CARD_BUFFERS_MIN_KB", tab: 2, label: L3("Comparar na placa de (KB)", "Card compares from (KB)", "Comparar en la tarjeta desde (KB)"), values: &[("64", same("64")), ("256", same("256")), ("1024", same("1024")), ("4096", same("4096")), ("16384", same("16384")), ("65536", same("65536"))], live: false,
+    Item { var: "DONNIE_CARD_BUFFERS_MIN_KB", tab: 2, label: L3("Comparar na placa de (KB)", "Card compares from (KB)", "Comparar en la tarjeta desde (KB)"), values: &[("4", same("4")), ("8", same("8")), ("16", same("16")), ("32", same("32")), ("64", same("64")), ("256", same("256")), ("1024", same("1024")), ("4096", same("4096")), ("16384", same("16384")), ("65536", same("65536"))], live: false,
         about: L3("Buffers deste tamanho para cima ficam na memória da placa. 64 = quase todos lá (menos CPU). Valores maiores deixam mais buffers na memória do PC: mais trabalho do processador, menos memória de vídeo usada (bom para testar quanto a CPU segura).", "Buffers of this size and up live in the card's memory. 64 = nearly all of them there (less CPU). Higher values leave more buffers in the PC's memory: more work for the CPU, less video memory used (handy to test how much the CPU takes).", "Los búferes de este tamaño en adelante viven en la memoria de la tarjeta. 64 = casi todos allí (menos CPU). Valores mayores dejan más búferes en la memoria del PC: más trabajo del procesador, menos memoria de video (útil para probar cuánto aguanta la CPU).") },
     Item { var: "DONNIE_PORT_CONSTANTS", tab: 2, label: L3("Constantes no lugar", "Constants heap in place", "Constantes en el sitio"), values: UNSET_ON, live: false,
         about: L3("Lê o heap de constantes do jogo no lugar: menos CPU, mas em placas de 12 GB a placa espera (mais lento no total).", "The game's constants heap read in place: less CPU, but on a 12 GB card the GPU then waits (slower overall).", "Lee el heap de constantes del juego en el sitio: menos CPU, pero en tarjetas de 12 GB la tarjeta espera (más lento en total).") },
@@ -364,7 +365,7 @@ const ITEMS: &[Item] = &[
     Item { var: "DONNIE_FULLSCREEN", tab: 4, label: L3("Tela cheia (sem borda)", "Fullscreen (no border)", "Pantalla completa (sin borde)"), values: UNSET_ON, live: false,
         about: L3("Janela sem borda do tamanho do monitor.", "A borderless window the size of the monitor.", "Ventana sin borde del tamaño del monitor.") },
     Item { var: "DONNIE_MNK", tab: CONTROLS_TAB, label: L3("Teclado e mouse", "Mouse and keyboard", "Teclado y ratón"), values: UNSET_ON, live: false,
-        about: L3("Ligado: joga com teclado e mouse, e o jogo mostra as teclas na tela. As teclas e a sensibilidade ficam em bindings.ini, na pasta %LOCALAPPDATA%\\donnie. Desligado: só controle.", "On: play with a keyboard and mouse, and the game shows key prompts. The keys and sensitivity are in bindings.ini, in %LOCALAPPDATA%\\donnie. Off: controllers only.", "Activado: juega con teclado y ratón, y el juego muestra las teclas. Las teclas y la sensibilidad están en bindings.ini, en %LOCALAPPDATA%\\donnie. Desactivado: solo mando.") },
+        about: L3("Ligado: joga com teclado e mouse, e o jogo mostra as teclas na tela. As teclas e a sensibilidade ficam em bindings.ini, na pasta %LOCALAPPDATA%\\donnie. Desligado: só controle. Ligado, o controle continua funcionando junto. Muda ao reiniciar o jogo.", "On: play with a keyboard and mouse, and the game shows key prompts. The keys and sensitivity are in bindings.ini, in %LOCALAPPDATA%\\donnie. Off: controllers only. When on, controllers keep working alongside. Applies when the game restarts.", "Activado: juega con teclado y ratón, y el juego muestra las teclas. Las teclas y la sensibilidad están en bindings.ini, en %LOCALAPPDATA%\\donnie. Desactivado: solo mando. Activado, el mando sigue funcionando a la vez. Se aplica al reiniciar el juego.") },
     Item { var: "DONNIE_MOUSE_SENS", tab: CONTROLS_TAB, label: L3("Sensibilidade do mouse", "Mouse sensitivity", "Sensibilidad del ratón"), values: &[("0.0005", same("1")), ("0.00075", same("2")), ("0.001", same("3")), ("0.00125", same("4")), ("", L3("5 (padrão)", "5 (default)", "5 (predeterminado)")), ("0.00175", same("6")), ("0.002", same("7")), ("0.0025", same("8")), ("0.003", same("9")), ("0.004", same("10"))], live: true,
         about: L3("Quanto a câmera gira com o mouse (mouse 1 para 1). Ao vivo: muda na hora. As teclas [ e ] também ajustam jogando.", "How far the camera turns with the mouse (1:1 mouse). Live: changes at once. The [ and ] keys adjust it while playing too.", "Cuánto gira la cámara con el ratón (ratón 1:1). En vivo: cambia al instante. Las teclas [ y ] también lo ajustan jugando.") },
     Item { var: "DONNIE_CONTROLS", tab: CONTROLS_TAB, label: L3("Ícones de controle", "Control prompts", "Iconos de control"), values: &[("", same("Auto")), ("keyboard", L3("Teclado", "Keyboard", "Teclado")), ("gamepad", L3("Controle", "Gamepad", "Mando")), ("dualsense", L3("DualSense (nativo)", "DualSense (native)", "DualSense (nativo)"))], live: false,
@@ -2752,8 +2753,8 @@ mod tests {
             let h = menu.hits.iter().find(|h| h.click == click).expect("painted");
             (h.x + h.w / 2, h.y + h.h / 2)
         };
-        // CONTROLS is the launcher's: no tab of it in F1.
-        assert!(!menu.hits.iter().any(|h| h.click == Click::Tab(CONTROLS_TAB)));
+        // CONTROLS is in F1 too (Donnie): its tab is painted.
+        assert!(menu.hits.iter().any(|h| h.click == Click::Tab(CONTROLS_TAB)));
         // The SYSTEM tab's middle: its tab.
         let p = at(Click::Tab(4));
         let click = menu.hits.iter().find(|h| h.holds(p)).map(|h| h.click);
