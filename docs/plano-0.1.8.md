@@ -26,3 +26,6 @@ O Donnie já guarda o que pré-compilou entre versões: as traduções dos shade
 1. Donnie: `donnie_gpu::TRANSLATOR` (o `env!("DONNIE_TRANSLATOR")`) no `launcher-data`, campo `"translator"`.
 2. Launcher: guardar o `translator` no `PreloadRecord` e, numa versão nova com o mesmo tradutor (e o mesmo driver), não marcar os shaders como desatualizados nem pedir o preparar antes de jogar.
 Vale também para o Donnie AMD se o `amd/` tiver a mesma impressão do tradutor (conferir). Nos outros ports o launcher não tem como saber se o tradutor mudou.
+
+## Carro acelerando com o clique (teclado e mouse)
+Um caso visto em 03/12 (Discord): com "Teclado e mouse" ligado, o clique esquerdo acelerava o carro. Dirigindo, o mouse nativo manda o clique como RB (`overlay_mouse_mapping`, `gameinput.rs`) só se `mousehook::vehicle_seat()` disser `Driver`; se a leitura do assento não liga (`BASE` = 0, a mira nativa não instalada, ou um veículo que ela não reconhece), o clique fica como RT, que no carro acelera. Pedir o log da partida (procurar "vehicle seat state changed" e "native mouse hook not installed"). Proposta: avisar na tela e no log quando a mira nativa não instalar (hoje só `tracing::warn!`).
