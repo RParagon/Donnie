@@ -1,6 +1,18 @@
 # Novidades do Donnie
 
 ## Próxima versão
+
+## 0.1.7
+- "Pele sem ruído colorido" (F1 > SISTEMA) agora vem desligada. Ela faz a camada esperar a placa a cada pele montada, e depois da 0.1.6, que trouxe a opção ligada, o jogo ficou menos fluido para muita gente. O ruído que ela corrige é raro; quem vir pode ligar de volta no F1 (ou `DONNIE_BAKE_SETTLE=1`).
+
+## 0.1.6
+- Correções trazidas do Darner: saves do formato antigo que não dão para ler não são mais apagados; chamadas assíncronas que falham são limpas uma vez só; shaders de compute com dados inválidos são recusados em vez de derrubar o jogo; uma fila de envio não fica mais esquecida fora da lista de espera.
+- Memória: janelas da memória do jogo lidas pelo heap contam como usadas (`DONNIE_HEAP_WINDOWS_USED`), espaços de textura postos de lado quando a memória enche (`DONNIE_SLOT_EVICT_KEPT`) e texturas de espera para todos os tipos de vista (`DONNIE_NEUTRAL_ALL_KINDS`).
+- O motivo de uma queda vai para o log da partida (antes ficava só num arquivo à parte), e a perda da placa diz quantos envios ainda estavam nela. Por isso o Launcher do Rafa passou a contar quedas que antes não via.
+- Avisos mais cedo de memória virtual quase no fim (`DONNIE_LOW_COMMIT_MB`, padrão 2048) e de Resizable BAR desligado.
+- Menos espera entre threads ao devolver descritores (`DONNIE_KEPT_APART`) e ao conferir as páginas de um alias.
+
+## 0.1.5
 - Mais duas correções do Darner, sem custo de memória nem de fps:
   - um heap reserva de descritores que não pôde ser criado (com a memória de vídeo cheia) é tentado de novo, e o desenho espera até os dois heaps existirem (antes ligava só um, e a placa caía: "device removed"; do VIctory NVIDIA);
   - o pool de memória devolve ao driver os blocos que solta depois de largar a trava, inclusive antes de pedir um bloco novo (menos travadas das outras threads).

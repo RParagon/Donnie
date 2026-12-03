@@ -247,12 +247,15 @@ fn early_budgets() -> (u64, u64) {
 }
 
 /// Whether the flights in the air are settled before a bake reads title
-/// memory on the CPU (`DONNIE_BAKE_SETTLE=0`: no).
+/// memory on the CPU (`DONNIE_BAKE_SETTLE=1`: yes; off by default since 0.1.7).
+///
+/// Donnie 0.1.7: off unless asked. It waits for the card on every bake draw, and after 0.1.6 (where it came on)
+/// players found the port less smooth than before; the colour noise it fixes is rare.
 ///
 /// Darner, 2026-11-28: skin with colour noise like TV static at night.
 fn bake_settle() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DONNIE_BAKE_SETTLE").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("DONNIE_BAKE_SETTLE").is_some_and(|v| v == "1"))
 }
 
 /// Whether a draw of the title's bake finds the textures it picks by index
@@ -3807,7 +3810,7 @@ impl State {
                 // `bake_sources` reads the title's constants and records on
                 // the CPU, which flights still in the air may be writing
                 // (colour noise on skin).
-                // `DONNIE_BAKE_SETTLE=0`: not.
+                // Only with `DONNIE_BAKE_SETTLE=1` (off by default since 0.1.7).
                 if bake_settle() {
                     crate::host::settle_for_fence();
                 }
