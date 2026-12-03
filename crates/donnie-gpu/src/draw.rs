@@ -2707,22 +2707,18 @@ impl State {
             if sampler_heap.is_none() {
                 sampler_heap = crate::host::host().and_then(|h| h.fallback_sampler_heap().cloned());
             }
-            let mut heaps: [Option<ID3D12DescriptorHeap>; 2] = [None, None];
-            let mut n_heaps = 0;
-            if let Some(h) = view_heap {
-                list.keep(&h);
-                heaps[n_heaps] = Some(h);
-                n_heaps += 1;
-            }
-            if let Some(h) = sampler_heap {
-                list.keep(&h);
-                heaps[n_heaps] = Some(h);
-                n_heaps += 1;
-            }
-            if n_heaps > 0 {
-                // SAFETY: an open list and shader-visible heaps.
-                unsafe { l.SetDescriptorHeaps(&heaps[..n_heaps]) };
-            }
+            // Both heaps or no draw (Darner 5b157be, from VIctory NVIDIA 5156288): with one missing (a fallback heap
+            // refused under memory pressure) a directly indexed root signature read a heap not bound, and the card
+            // was lost. The draw or dispatch is skipped and the heaps tried again at the next one.
+            let (Some(view), Some(sampler)) = (view_heap, sampler_heap) else {
+                self.host_heaps_set = false;
+                once!("descriptor heap unavailable; skipping draw or dispatch until both heaps can be bound");
+                return false;
+            };
+            list.keep(&view);
+            list.keep(&sampler);
+            // SAFETY: an open list, with both shader-visible heaps ready.
+            unsafe { l.SetDescriptorHeaps(&[Some(view), Some(sampler)]) };
             self.host_heaps = self.heaps;
             self.host_heaps_set = true;
             self.host_roots = [0; 2];

@@ -1,6 +1,9 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Mais duas correções do Darner, sem custo de memória nem de fps:
+  - um heap reserva de descritores que não pôde ser criado (com a memória de vídeo cheia) é tentado de novo, e o desenho espera até os dois heaps existirem (antes ligava só um, e a placa caía: "device removed"; do VIctory NVIDIA);
+  - o pool de memória devolve ao driver os blocos que solta depois de largar a trava, inclusive antes de pedir um bloco novo (menos travadas das outras threads).
 - Correções trazidas do Darner (o VIctory NVIDIA com o nome novo), todas sem custo de memória nem de fps:
   - a janela de desenhos indiretos não lê mais além do fim dos argumentos, e os envios divididos fazem a preparação de antes do envio (risco de "device removed");
   - a memória do jogo não dá mais o mesmo número de página duas vezes em sessões longas;
