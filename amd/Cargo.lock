@@ -355,6 +355,7 @@ dependencies = [
 name = "donnie-hle"
 version = "0.1.0"
 dependencies = [
+ "donnie-core",
  "donnie-formats",
  "donnie-gpu",
  "donnie-loader",
