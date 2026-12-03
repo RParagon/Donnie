@@ -63,6 +63,8 @@ pub fn log_crashes_to(file: std::path::PathBuf) {
                 std::thread::current().name().unwrap_or("?"),
                 title_output()
             ));
+            // The play log's lines before it, as at an unhandled exception.
+            donnie_core::logging::flush(std::time::Duration::from_secs(2));
         }));
     }
 }
@@ -515,6 +517,10 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
 pub unsafe fn report_unhandled(info: *const EXCEPTION_POINTERS) {
     // SAFETY: forwarded from the caller.
     unsafe { report("unhandled exception", info, true) };
+    // The play log's last lines, those that lead to the crash, are still
+    // queued for the log's thread, which ends with the process (as on a
+    // lost GPU device, `donnie_hle`'s d3d12x).
+    donnie_core::logging::flush(std::time::Duration::from_secs(2));
 }
 
 /// The bytes at `at` as hex, as many as the longest x86 instruction (15),
@@ -643,6 +649,13 @@ unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
         eprint!("{said}");
         text.push_str(&said);
         append_to_log(&text);
+        // Into the play log too, the file players send: the crash log stays
+        // on their PC (the title only attaches it to its own report, which
+        // never leaves it), and the play log otherwise ends with no reason.
+        // (A lock-up here could only come from a fault inside the logger
+        // itself, while it held its file.)
+        tracing::error!("{}", text.trim_end());
+        donnie_core::logging::flush(std::time::Duration::from_secs(2));
     }
     #[cfg(feature = "diagnostics")]
     for (address, len, file) in SAVE.get().into_iter().flatten() {

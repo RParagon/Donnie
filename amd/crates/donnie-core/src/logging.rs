@@ -72,6 +72,11 @@ impl Write for TeeWriter {
 const QUEUE_LINES: usize = 16_384;
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 
+/// Lines handed to the writer thread, and lines it has written, since the
+/// start ([`flush`]).
+static QUEUED: AtomicU64 = AtomicU64::new(0);
+static WRITTEN: AtomicU64 = AtomicU64::new(0);
+
 /// Log lines handed to one writer thread (`DONNIE_LOG_SYNC=1`: written on the logging thread, as
 /// before). The writes to stderr and the log file took a lock every logging thread queued on: the
 /// list-recording threads spent 3-9 % of their time there in a profile (2026-12-02).
@@ -110,12 +115,16 @@ impl Drop for QueuedWriter {
         if self.line.is_empty() {
             return;
         }
+        // (Counted before the send: the writer thread may write it at once.)
+        QUEUED.fetch_add(1, Ordering::Relaxed);
         match self.send.try_send(std::mem::take(&mut self.line)) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
+                QUEUED.fetch_sub(1, Ordering::Relaxed);
                 DROPPED.fetch_add(1, Ordering::Relaxed);
             }
             Err(TrySendError::Disconnected(line)) => {
+                QUEUED.fetch_sub(1, Ordering::Relaxed);
                 let _ = io::stderr().write_all(&line);
             }
         }
@@ -130,6 +139,7 @@ fn queued_writer(mut inner: impl Write + Send + 'static) -> Option<SyncSender<Ve
         .spawn(move || {
             while let Ok(line) = recv.recv() {
                 let _ = inner.write_all(&line);
+                WRITTEN.fetch_add(1, Ordering::Release);
                 let dropped = DROPPED.swap(0, Ordering::Relaxed);
                 if dropped > 0 {
                     let _ = writeln!(inner, "(log: {dropped} lines dropped, the writer fell behind)");
@@ -139,6 +149,20 @@ fn queued_writer(mut inner: impl Write + Send + 'static) -> Option<SyncSender<Ve
         })
         .ok()?;
     Some(send)
+}
+
+/// Waits, at most `most`, until every line handed to the writer thread
+/// before the call is written: for a process about to end itself
+/// (`TerminateProcess` on a lost GPU device), whose last lines, the reason
+/// among them, were otherwise lost with the thread. Without the writer
+/// thread (`DONNIE_LOG_SYNC=1`) lines are written as they come: nothing to
+/// wait for.
+pub fn flush(most: std::time::Duration) {
+    let target = QUEUED.load(Ordering::Relaxed);
+    let start = std::time::Instant::now();
+    while WRITTEN.load(Ordering::Acquire) < target && start.elapsed() < most {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
 }
 
 fn log_sync() -> bool {

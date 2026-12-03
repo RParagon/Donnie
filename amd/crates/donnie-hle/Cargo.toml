@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+donnie-core.workspace = true
 donnie-gpu.workspace = true
 donnie-loader.workspace = true
 donnie-pe.workspace = true
