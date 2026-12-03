@@ -41,6 +41,7 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     ("docs/marca/donnie-logo.png", "a marca do Donnie (logo, ícone e cabeçalho do README), arte feita para o projeto, nada de jogo nenhum (decisão do dono, 2026-12-02)"),
     ("apps/donnie/donnie.rc", "the resource script that puts that icon and the version into donnie.exe (text; Windows SDK rc.exe)"),
     ("crates/donnie-loader/src/heap_sites/frame_users.rs", "per-build offsets, lengths and BLAKE3-64 tags of the frame allocator's store sites (allowed: offsets of what we hook and build identities, no bytes of the title); its table is one long run of 0x literals"),
+    ("amd/crates/donnie-formats/src/bcpack-tables.bin", "the same BCPack constant tables, in the Donnie AMD workspace (amd/, from the jaxe AMD fork)"),
     (
     "crates/donnie-formats/src/bcpack-tables.bin",
     "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",

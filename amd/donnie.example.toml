@@ -1,0 +1,22 @@
+# Copy to `donnie.toml` (git-ignored) and point it at YOUR files.
+# Every path must be OUTSIDE the repository; the tools refuse otherwise.
+# Environment variables (shown below) take precedence over this file.
+# DONNIE_CONFIG selects a different config file.
+
+[paths]
+# Your own dump of the title.     env: DONNIE_GAME_DIR
+game_dir = 'D:\donnie-data\game'
+
+# PC FSR 4.1.2 upscaler for -Fsr4K.   env: DONNIE_FIDELITYFX_DIR
+# fidelityfx_dir = 'D:\donnie-data\fidelityfx-4.1.2'
+
+# Derived data. Default: %LOCALAPPDATA%\donnie\cache.   env: DONNIE_CACHE_DIR
+# cache_dir = 'D:\donnie-data\cache'
+
+# What titles save (persistent local storage), kept apart from the cache.
+# Default: %LOCALAPPDATA%\donnie\data.   env: DONNIE_DATA_DIR
+# data_dir = 'D:\donnie-data\data'
+
+# Other Xbox Series titles used to test platform-level code.
+# env: DONNIE_TEST_TITLES (separated by ';')
+test_titles = []
