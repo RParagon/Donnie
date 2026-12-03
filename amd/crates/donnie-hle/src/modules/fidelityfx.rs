@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use donnie_gpu::object::Object;
 use windows::Win32::Graphics::Direct3D12::ID3D12Device;
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT;
 use windows::core::Interface;
 
 use crate::{HleModule, hle_export};
@@ -749,6 +750,14 @@ fn record_dispatch(
                 "FidelityFX resource cannot cover the active dispatch rectangle"
             );
             return PARAMETER;
+        }
+        // Do Whiplash AMD: o jogo pede R9G9B9E5 (67), que as AMD não renderizam, e o host usa FP16 no lugar
+        // (resource.rs); o FidelityFX cria as views pelo formato da descrição, não pelo da textura, e com o
+        // RGB9E5 dele (29) as views não batiam com a textura de verdade. Com a textura em FP16, diz RGBA16F (4).
+        const FFX_RGB9E5: u32 = 29;
+        const FFX_RGBA16_FLOAT: u32 = 4;
+        if r.description[1] == FFX_RGB9E5 && desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT {
+            r.description[1] = FFX_RGBA16_FLOAT;
         }
         r.resource = texture.as_raw();
         textures.push(texture);
