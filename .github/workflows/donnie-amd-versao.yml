@@ -82,11 +82,12 @@ jobs:
         working-directory: amd
         run: cargo build --release --locked -p donnie
 
-      # Pula 2 testes que disputam o mapa de memória do processo com os outros rodando ao mesmo tempo: passam e
-      # falham conforme a ordem (no mesmo commit, um build passou os dois e o seguinte falhou os dois).
+      # Um teste por vez: os do donnie-gpu dividem o estado do processo (o mapa da memória do jogo, os contadores)
+      # e, rodando juntos, falham uns por causa dos outros (cada build falhava dois diferentes). O próprio jaxe roda
+      # assim os testes de diagnóstico.
       - name: Testes
         working-directory: amd
-        run: cargo test --workspace --locked -- --skip host::refresh_tests::only_what_differs_goes_up --skip watch::many_askers_tests::no_mapping_is_lost_between_askers
+        run: cargo test --workspace --locked -- --test-threads=1
 
       - name: Montar o pacote
         shell: pwsh
