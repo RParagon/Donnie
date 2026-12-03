@@ -1,6 +1,12 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Correções trazidas do Darner (o VIctory NVIDIA com o nome novo), todas sem custo de memória nem de fps:
+  - a janela de desenhos indiretos não lê mais além do fim dos argumentos, e os envios divididos fazem a preparação de antes do envio (risco de "device removed");
+  - a memória do jogo não dá mais o mesmo número de página duas vezes em sessões longas;
+  - a memória de rascunho da placa volta ao pool mesmo quando os lotes terminam fora de ordem (menos memória de vídeo presa);
+  - os passes de tela entram na fila cedo (antes chegavam a esperar 104 s e o jogo fechava sozinho);
+  - placas de vídeo com menos de 7,5 GB deixam 512 MB livres para o DLSS, o driver e a tela (numa RTX 4050 de 6 GB, de 3-13 para 10-18 fps).
 - Ultrawide (F1 > SISTEMA, em teste): num monitor mais largo que 16:9 (21:9, 32:9), o jogo no tamanho do monitor, com o campo de visão e o HUD certos, sem as faixas pretas. Usa o mod VI-Ultrawide da comunidade (baixado uma vez, versão fixa e conferida), do mesmo jeito que o Donnie AMD. Pode quebrar o mapa do menu de pausa; num monitor 16:9 não muda nada.
 
 ## 0.1.3

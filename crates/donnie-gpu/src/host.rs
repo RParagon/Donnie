@@ -1358,6 +1358,34 @@ fn framegen_reserve(budget: u64) -> u64 {
     reserve.min(budget / 2)
 }
 
+/// Placas com orçamento do sistema abaixo disto guardam [`small_card_headroom`] livre.
+const SMALL_CARD_BUDGET: u64 = 7680 << 20;
+
+/// O que uma placa pequena deixa livre, em bytes, sem `DONNIE_VRAM_BUDGET_MB`
+/// (`DONNIE_SMALL_CARD_HEADROOM_MB`: 512 por padrão, 0 desliga, no máximo 2048). Do Darner (aa2bd4b): os
+/// planejadores pesam o uso do DXGI contra o orçamento, mas o DLSS, o driver e a swap chain tomam memória da placa
+/// depois deles, sem que nenhum conte.
+fn small_card_headroom() -> u64 {
+    static MB: OnceLock<u64> = OnceLock::new();
+    *MB.get_or_init(|| {
+        std::env::var("DONNIE_SMALL_CARD_HEADROOM_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(512).min(2048)
+    }) << 20
+}
+
+/// [`small_card_headroom`] para um orçamento do sistema de `system` bytes: só nas placas abaixo de
+/// [`SMALL_CARD_BUDGET`] (com orçamento conhecido).
+fn small_card_headroom_of(system: u64, headroom: u64) -> u64 {
+    if system == 0 || system >= SMALL_CARD_BUDGET { 0 } else { headroom }
+}
+
+/// O orçamento planejado: `system` menos `reserve`, nunca abaixo de 2 GiB (nem acima de `system`).
+fn planned_under(system: u64, reserve: u64) -> u64 {
+    if reserve == 0 {
+        return system;
+    }
+    system.saturating_sub(reserve).max((2048u64 << 20).min(system))
+}
+
 /// A regra de [`framegen_reserve`] para um `budget` em bytes.
 fn framegen_reserve_of(budget: u64) -> u64 {
     (budget / 16).clamp(256 << 20, 512 << 20)
@@ -1742,6 +1770,20 @@ pub(crate) fn warp_adapter() -> windows::core::Result<IDXGIAdapter> {
 mod tests {
     /// A reserva da geração de quadros fica entre 256 e 512 MB; o DLSS tira o
     /// orçamento em degraus de 512 MB até 2.048 MB.
+    #[test]
+    fn small_cards_plan_under_their_budget_others_as_before() {
+        const MB: u64 = 1 << 20;
+        // RTX 4050 Laptop 6 GB: 5,116 MB less 512.
+        assert_eq!(super::planned_under(5116 * MB, super::small_card_headroom_of(5116 * MB, 512 * MB)), 4604 * MB);
+        // A 12 GB card and an unknown budget: nothing taken.
+        assert_eq!(super::small_card_headroom_of(11_000 * MB, 512 * MB), 0);
+        assert_eq!(super::small_card_headroom_of(0, 512 * MB), 0);
+        // Off, and never under 2 GiB.
+        assert_eq!(super::planned_under(5116 * MB, super::small_card_headroom_of(5116 * MB, 0)), 5116 * MB);
+        assert_eq!(super::planned_under(2300 * MB, 512 * MB), 2048 * MB);
+        assert_eq!(super::planned_under(1500 * MB, 512 * MB), 1500 * MB);
+    }
+
     #[test]
     fn framegen_reserve_and_dlss_steps_stay_in_their_bounds() {
         let mb = |n: u64| n << 20;
@@ -8989,6 +9031,9 @@ impl Host {
         let signalled = unsafe {
             let mut from = 0;
             for to in cuts.into_iter().chain([h.lists.len()]) {
+                // Every send through this queue runs the pre-send work first, the split ones too
+                // (Darner ff80a7a, CodeFloe PR #190: DONNIE_SUBMIT_SPLIT skipped it).
+                before_send(&self.queue);
                 self.queue.ExecuteCommandLists(&h.lists[from..to]);
                 from = to;
             }
@@ -16193,9 +16238,15 @@ impl Host {
         }
         // (`DONNIE_VRAM_BUDGET_MB`: no more than that is taken as the budget; sem ele,
         // a parte da geração de quadros fica livre: [`framegen_reserve`])
+        // Placas pequenas (Darner aa2bd4b, CodeFloe #247): o DLSS, o driver e a swap chain tomam 400 a 436 MB que
+        // ninguém conta, e uma de 6 GB ficava acima do orçamento (o Windows passava memória da placa para a do PC:
+        // 3-13 fps); com 512 MB livres, 10-18. O maior dos dois (a reserva da geração de quadros ou esta), não a soma.
         let budget = match vram_budget_cap() {
             Some(cap) => own.Budget.min(cap),
-            None => own.Budget - framegen_reserve(own.Budget),
+            None => {
+                let reserve = framegen_reserve(own.Budget).max(small_card_headroom_of(own.Budget, small_card_headroom()));
+                planned_under(own.Budget, reserve)
+            }
         };
         // (Mais baixo pelo que as falhas do DLSS tiraram, nunca abaixo da metade.)
         let budget = budget.saturating_sub(DLSS_SHED.load(Ordering::Relaxed)).max(budget / 2);
