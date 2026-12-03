@@ -251,9 +251,10 @@ const T: Texts = Texts {
 #[cfg(test)]
 const TABS: usize = 6;
 const CONTROLS_TAB: usize = 3;
-/// The tabs F1 shows: not CONTROLS, whose settings and keys are the launcher's Controls page
-/// (2026-12-01: one place for them). Its items stay listed for the launcher (`launcher_json`).
-const F1_TABS: [usize; 5] = [0, 1, 2, 4, 5];
+/// The tabs F1 shows: all of them. Donnie (2026-12-03): CONTROLES volta ao F1 (o sixmoon tinha tirado, para ficar
+/// só na página de controles do launcher dele): os jogadores pediam o "Teclado e mouse" dentro do jogo, e o
+/// Launcher do Rafa mostra as mesmas opções no CONFIGURAR (a lista do `launcher_json`), então os dois batem.
+const F1_TABS: [usize; 6] = [0, 1, 2, CONTROLS_TAB, 4, 5];
 
 /// The tab `step` places from `tab` among [`F1_TABS`].
 fn f1_tab_after(tab: usize, step: isize) -> usize {
@@ -364,7 +365,7 @@ const ITEMS: &[Item] = &[
     Item { var: "DONNIE_FULLSCREEN", tab: 4, label: L3("Tela cheia (sem borda)", "Fullscreen (no border)", "Pantalla completa (sin borde)"), values: UNSET_ON, live: false,
         about: L3("Janela sem borda do tamanho do monitor.", "A borderless window the size of the monitor.", "Ventana sin borde del tamaño del monitor.") },
     Item { var: "DONNIE_MNK", tab: CONTROLS_TAB, label: L3("Teclado e mouse", "Mouse and keyboard", "Teclado y ratón"), values: UNSET_ON, live: false,
-        about: L3("Ligado: joga com teclado e mouse, e o jogo mostra as teclas na tela. As teclas e a sensibilidade ficam em bindings.ini, na pasta %LOCALAPPDATA%\\donnie. Desligado: só controle.", "On: play with a keyboard and mouse, and the game shows key prompts. The keys and sensitivity are in bindings.ini, in %LOCALAPPDATA%\\donnie. Off: controllers only.", "Activado: juega con teclado y ratón, y el juego muestra las teclas. Las teclas y la sensibilidad están en bindings.ini, en %LOCALAPPDATA%\\donnie. Desactivado: solo mando.") },
+        about: L3("Ligado: joga com teclado e mouse, e o jogo mostra as teclas na tela. As teclas e a sensibilidade ficam em bindings.ini, na pasta %LOCALAPPDATA%\\donnie. Desligado: só controle. Ligado, o controle continua funcionando junto. Muda ao reiniciar o jogo.", "On: play with a keyboard and mouse, and the game shows key prompts. The keys and sensitivity are in bindings.ini, in %LOCALAPPDATA%\\donnie. Off: controllers only. When on, controllers keep working alongside. Applies when the game restarts.", "Activado: juega con teclado y ratón, y el juego muestra las teclas. Las teclas y la sensibilidad están en bindings.ini, en %LOCALAPPDATA%\\donnie. Desactivado: solo mando. Activado, el mando sigue funcionando a la vez. Se aplica al reiniciar el juego.") },
     Item { var: "DONNIE_MOUSE_SENS", tab: CONTROLS_TAB, label: L3("Sensibilidade do mouse", "Mouse sensitivity", "Sensibilidad del ratón"), values: &[("0.0005", same("1")), ("0.00075", same("2")), ("0.001", same("3")), ("0.00125", same("4")), ("", L3("5 (padrão)", "5 (default)", "5 (predeterminado)")), ("0.00175", same("6")), ("0.002", same("7")), ("0.0025", same("8")), ("0.003", same("9")), ("0.004", same("10"))], live: true,
         about: L3("Quanto a câmera gira com o mouse (mouse 1 para 1). Ao vivo: muda na hora. As teclas [ e ] também ajustam jogando.", "How far the camera turns with the mouse (1:1 mouse). Live: changes at once. The [ and ] keys adjust it while playing too.", "Cuánto gira la cámara con el ratón (ratón 1:1). En vivo: cambia al instante. Las teclas [ y ] también lo ajustan jugando.") },
     Item { var: "DONNIE_CONTROLS", tab: CONTROLS_TAB, label: L3("Ícones de controle", "Control prompts", "Iconos de control"), values: &[("", same("Auto")), ("keyboard", L3("Teclado", "Keyboard", "Teclado")), ("gamepad", L3("Controle", "Gamepad", "Mando")), ("dualsense", L3("DualSense (nativo)", "DualSense (native)", "DualSense (nativo)"))], live: false,
@@ -2752,8 +2753,8 @@ mod tests {
             let h = menu.hits.iter().find(|h| h.click == click).expect("painted");
             (h.x + h.w / 2, h.y + h.h / 2)
         };
-        // CONTROLS is the launcher's: no tab of it in F1.
-        assert!(!menu.hits.iter().any(|h| h.click == Click::Tab(CONTROLS_TAB)));
+        // CONTROLS is in F1 too (Donnie): its tab is painted.
+        assert!(menu.hits.iter().any(|h| h.click == Click::Tab(CONTROLS_TAB)));
         // The SYSTEM tab's middle: its tab.
         let p = at(Click::Tab(4));
         let click = menu.hits.iter().find(|h| h.holds(p)).map(|h| h.click);
