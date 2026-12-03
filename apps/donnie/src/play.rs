@@ -1047,6 +1047,39 @@ fn offer_fsr(card: &str) {
 
 /// `scripts\get-mfg-unlocker.ps1`, run by Windows PowerShell.
 const FETCH_MFG: &str = include_str!("../../../scripts/get-mfg-unlocker.ps1");
+/// `scripts\get-ultrawide.ps1`: the monitor's size and the VI-Ultrawide mod, run by Windows PowerShell.
+const FETCH_ULTRAWIDE: &str = include_str!("../../../scripts/get-ultrawide.ps1");
+
+/// F1 > SISTEMA > Ultrawide (`DONNIE_ULTRAWIDE=1`), as the Donnie AMD package does it: on a monitor wider than 16:9
+/// the community mod VI-Ultrawide (fetched once, pinned and hash-checked) makes the game render and lay out its HUD
+/// at the monitor's size. The size and the mod's path, or `None` (a 16:9 monitor, or the mod could not be had: the
+/// game runs at its own size with bars, as before).
+fn prepare_ultrawide(home: &Path) -> Option<(String, PathBuf)> {
+    let dir = home.join("ultrawide");
+    std::fs::create_dir_all(&dir).ok()?;
+    let script = dir.join("get-ultrawide.ps1");
+    std::fs::write(&script, FETCH_ULTRAWIDE).ok()?;
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script)
+        .arg("-To")
+        .arg(&dir)
+        .output();
+    let _ = std::fs::remove_file(&script);
+    let out = out.ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut size = None;
+    for line in text.lines() {
+        match line.trim().strip_prefix("size ") {
+            Some(s) => size = Some(s.trim().to_owned()),
+            None if !line.trim().is_empty() => println!("{}", line.trim()),
+            None => {}
+        }
+    }
+    let dll = dir.join("vi-ultrawide.dll");
+    let size = size?;
+    dll.is_file().then_some((size, dll))
+}
 
 /// The mod's DLL, under its own name: loaded by this program (main.rs, [`load_mfg`]), not by
 /// Windows in place of one of its own, so nothing is renamed or put beside the game.
@@ -1563,6 +1596,17 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
     let streamline = streamline_dir(&here);
     let (mut s, series_s) = settings(o, &menu, streamline.as_deref());
     let no_dlss_note = s.remove(NO_DLSS_NOTE).unwrap_or_default();
+    // Ultrawide: the game at the monitor's size (the mod's), not 16:9 with bars; the 1440p and 1080p-to-1440p
+    // pictures assume a 2560x1440 output and step aside.
+    if s.get("DONNIE_ULTRAWIDE").is_some_and(|v| v == "1")
+        && let Some((size, dll)) = prepare_ultrawide(&home)
+    {
+        println!("ultrawide      {size} (VI-Ultrawide, {})", dll.display());
+        s.insert("DONNIE_DISPLAY_MODE".to_owned(), size);
+        s.insert("DONNIE_ULTRAWIDE_DLL".to_owned(), dll.to_string_lossy().into_owned());
+        s.remove("DONNIE_NATIVE_1440P");
+        s.remove("DONNIE_RENDER_1080P");
+    }
     // Mouse and keyboard (F1, MOUSE AND KEYBOARD; ItsMK1/VIctory-MnK-patches, GPL-3.0): the
     // bindings in `bindings.ini` here, written with the defaults the first time; a
     // DONNIE_MNK_BINDINGS already set (--set) names another file.

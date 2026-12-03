@@ -1,10 +1,15 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Ultrawide (F1 > SISTEMA, em teste): num monitor mais largo que 16:9 (21:9, 32:9), o jogo no tamanho do monitor, com o campo de visão e o HUD certos, sem as faixas pretas. Usa o mod VI-Ultrawide da comunidade (baixado uma vez, versão fixa e conferida), do mesmo jeito que o Donnie AMD. Pode quebrar o mapa do menu de pausa; num monitor 16:9 não muda nada.
+
+## 0.1.3
 - Donnie AMD: o pacote do Donnie para placas AMD (RX 6000 ou mais nova), na pasta amd/. A base é o jaxe AMD, o port que mais funciona nas AMD pelo painel do launcher (85% dos PCs jogam bem), com o nome e a marca do Donnie e a trava do launcher. Sai pelo workflow "Donnie AMD: versão", em releases donnieamd-v<versão> (não começam com "donnie-", para o launcher nunca oferecer o pacote AMD a quem tem NVIDIA).
 - Aberto pelo Launcher do Rafa, o Donnie baixa sozinho, uma vez, os arquivos do FSR 3 da AMD quando a geração de quadros vai usar ele (antes ficava desligada sem aviso: "AMD's FSR 3 files were not found").
 - "Comparar na placa de (KB)" (F1 > VELOCIDADE) ganhou 4, 8, 16 e 32 KB, pedido de um jogador.
 - A aba CONTROLES voltou ao F1: "Teclado e mouse" (ligar e desligar dentro do jogo), sensibilidade do mouse, ícones de controle, câmera atrás do veículo, inverter e prender o mouse, e as teclas. São as mesmas opções que o CONFIGURAR do Launcher do Rafa mostra (ele lê a lista do próprio Donnie), então o jogo e o launcher batem.
+
+## 0.1.2
 - O painel de números (F3) também ganhou a cara do Donnie, com todos os números de antes: o cabeçalho "DONNIE PAINEL", a faixa rosa e laranja, os títulos com a marca laranja, o FPS grande na cor do desempenho e os gráficos dos últimos 2 minutos nas cores da marca.
 - O mostrador de FPS (F1 > SISTEMA > FPS no canto da tela) ganhou a cara do Donnie: a faixa rosa e laranja, "DONNIE" e o número com a cor do desempenho (verde-água de 55 para cima, branco de 28, laranja de 18, rosa abaixo), e a geração de quadros em verde-água.
 

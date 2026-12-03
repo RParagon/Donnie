@@ -579,6 +579,7 @@ pub fn run(
     drop(original);
     donnie_hle::runtime::set_main_image(image.base());
     donnie_hle::runtime::set_image_path(image.base(), exe);
+    load_ultrawide_mod();
     println!(
         "mapped at      {:#x} (preferred {:#x})",
         image.base(),
@@ -1561,4 +1562,33 @@ fn from_hex(s: &str) -> Result<Vec<u8>> {
         .step_by(2)
         .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(anyhow::Error::from))
         .collect()
+}
+
+/// `DONNIE_ULTRAWIDE_DLL` (F1 > SISTEMA > Ultrawide): the community ultrawide mod (VI-Ultrawide), loaded here, with
+/// the game mapped and none of its code run, as the Donnie AMD package does (from the jaxe AMD launcher). Its patcher
+/// takes the first large program image it finds for the game: as a `dxgi.dll` beside the exe it would start before
+/// the game is mapped and find another DLL. The wait gives its patcher thread time to finish before the title starts.
+fn load_ultrawide_mod() {
+    let Some(path) = std::env::var_os("DONNIE_ULTRAWIDE_DLL").filter(|p| !p.is_empty()) else {
+        return;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn LoadLibraryW(name: *const u16) -> *mut std::ffi::c_void;
+        }
+        let wide: Vec<u16> = std::path::Path::new(&path).as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: a NUL-terminated path; the module stays loaded for the run.
+        let module = unsafe { LoadLibraryW(wide.as_ptr()) };
+        if module.is_null() {
+            eprintln!("donnie: ultrawide mod did not load ({}): {}", std::path::Path::new(&path).display(), std::io::Error::last_os_error());
+            return;
+        }
+        println!("ultrawide      VI-Ultrawide loaded ({})", std::path::Path::new(&path).display());
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+    }
+    #[cfg(not(windows))]
+    let _ = path;
 }
