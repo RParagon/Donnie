@@ -261,8 +261,12 @@ pub fn preload_mark_known(text: &str) -> u64 {
 /// did not: twice as many and 4 MB more. The title creates most of its
 /// pipelines (60,000 of 93,000) the first time it loads the world, so a
 /// preload made before that (the first start's question) built none of them.
+///
+/// Uma vez só: a pergunta volta apenas quando a pré-compilação anotada foi feita antes de o jogo carregar o mundo
+/// (menos de 4 MB de pipelines conhecidos). Depois de uma feita com o mundo já visto, não volta mais com estas
+/// configurações: antes voltava a cada vez que o arquivo dobrava ("pede para fazer de novo mesmo já tendo feito").
 pub fn preload_outgrown(then: u64, now: u64) -> bool {
-    now > then.saturating_mul(2) && now - then > 4 << 20
+    then < 4 << 20 && now > then.saturating_mul(2) && now - then > 4 << 20
 }
 
 /// Puts the translation of `container` into the cache before any title asks
@@ -961,6 +965,8 @@ mod tests {
         assert!(!preload_outgrown(40 << 20, 56 << 20), "more sessions add a little");
         assert!(!preload_outgrown(0, 2 << 20), "a few pipelines are not worth a question");
         assert!(!preload_outgrown(56 << 20, 56 << 20));
+        assert!(!preload_outgrown(20 << 20, 60 << 20), "feita com o mundo já visto: não pergunta de novo");
+        assert!(preload_outgrown(3 << 20, 40 << 20), "feita antes do mundo, com poucos: pergunta uma vez");
     }
 
     /// Toggling `DONNIE_BVH_NO_HIT` or `DONNIE_BVH_BUILDER` separates the
