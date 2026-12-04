@@ -34,7 +34,7 @@ A versão para o launcher sai pelo workflow **Donnie: versão** (Actions): compi
 
 ## Créditos
 
-O Donnie é trabalho derivado, sob a mesma licença, dos ports da família VIctory. Veja [CREDITOS.md](CREDITOS.md).
+O Donnie é trabalho derivado, sob a mesma licença, dos ports da família VIctory: começou do [sixmoon](https://github.com/srmooon/sixmoon) do srmoon, que vem do foxhound. Veja [CREDITOS.md](CREDITOS.md). O menu F1 mostra só "Donnie" no rodapé; o aviso da licença fica no texto de FECHAR, na aba AÇÕES.
 
 ## Marca
 

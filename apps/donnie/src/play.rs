@@ -182,6 +182,14 @@ const SETTINGS: &[(&str, &str)] = &[
     // pesa nos PCs de 16 GB, onde a memória compartilhada já acaba) e UAV_FOLD (listas que não
     // fecham no Darner).
     ("DONNIE_QUIET_WAITS", "1"),
+    // Uma janela da memória do título cobre só o pedido dentro da sua célula de 4 MiB e cresce
+    // quando pedem mais, em vez da célula inteira e um pedaço além, que se sobrepunha às vizinhas.
+    // Do sixmoon 1.2.0 (srmoon, srmooon/sixmoon 19051eb, GPL-3.0), teste Portwatch numa RTX 5090
+    // (Series X, 4K a partir de 1440 linhas, sem geração de quadros, 3 min na rua): janelas
+    // 5.370 MB -> 3.666 MB, memória da placa 12.890 MB -> 12.252 MB, 22,5 -> 22,8 fps, a imagem
+    // igual. No Donnie o código já estava (shadow.rs), desligado; numa placa de 8 GB, 1,7 GB a
+    // menos de janelas é o que separa ter memória de a placa cair.
+    ("DONNIE_WINDOW_GROW", "1"),
     ("DONNIE_TABLE_SAME", "1"),
     ("DONNIE_LAZY_COMPARE_MB", "64"),
     ("DONNIE_LAZY_NARROW", "1"),
@@ -679,18 +687,23 @@ fn total_ram() -> u64 {
     0
 }
 
-/// How much memory to save on a PC with `ram_mb` of RAM and `vram_mb` on its card (sixmoon 1.2.0's
-/// `auto_lean`): none with 48 GB of RAM or more (Windows shows 48 GB as a little under), else `low`
-/// on a card under 10 GB (its memory is the textures'), else `high`: the copies move to the card
-/// while it has room, so the game takes of the card what it needs. Unknown RAM or card: none (sixmoon's
-/// took `high` with the card unknown; a start that cannot read the card does not risk its memory).
+/// How much memory to save on a PC with `ram_mb` of RAM and `vram_mb` on its card (after sixmoon
+/// 1.2.0's `auto_lean`): none with 48 GB of RAM or more (Windows shows 48 GB as a little under),
+/// else `low` on a card under 10 GB (its memory is the textures'), else Medium (`1`), as every PC
+/// had it in the modes up to 0.1.8. Unknown RAM or card: none (a start that cannot read the card
+/// does not risk its memory).
+///
+/// 0.1.9 took sixmoon's `high` on a card of 10 GB or more (the copies and the textures up to 88 %
+/// of the card). From the Launcher do Rafa's panel, on the same 64 PCs that played 0.1.8 and
+/// 0.1.9: falls 11 % -> 23 %, a game 8.3 -> 4.4 minutes, out-of-memory stops back (9, none in
+/// 0.1.8). `high` stays for who picks it in F1 > VELOCIDADE.
 fn auto_lean((ram_mb, vram_mb): (u64, u64)) -> Option<&'static str> {
     if ram_mb == 0 || ram_mb >= 46 * 1024 || vram_mb == 0 {
         None
-    } else if vram_mb > 0 && vram_mb < 10 * 1024 {
+    } else if vram_mb < 10 * 1024 {
         Some("low")
     } else {
-        Some("high")
+        Some("1")
     }
 }
 
@@ -1925,8 +1938,8 @@ mod tests {
     #[test]
     fn memory_saving_follows_the_pc() {
         assert_eq!(auto_lean((64 * 1024, 32 * 1024)), None);
-        assert_eq!(auto_lean((32 * 1024, 12 * 1024)), Some("high"));
-        assert_eq!(auto_lean((10 * 1024, 12 * 1024)), Some("high"));
+        assert_eq!(auto_lean((32 * 1024, 12 * 1024)), Some("1"), "Medium on a big card: 0.1.9's High fell twice as often");
+        assert_eq!(auto_lean((10 * 1024, 12 * 1024)), Some("1"));
         assert_eq!(auto_lean((16 * 1024, 8 * 1024)), Some("low"));
         assert_eq!(auto_lean((0, 12 * 1024)), None);
         assert_eq!(auto_lean((32 * 1024, 0)), None);
@@ -1934,6 +1947,10 @@ mod tests {
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=performance\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=balanced\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=quality\r\n"), pc8), None);
+        // The steps added with Darner's six: High and Medium by the PC, Lite its own (Low).
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=high\r\n"), pc8), auto_lean(pc8));
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=medium\r\n"), pc8), auto_lean(pc8));
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=lite\r\nDONNIE_LEAN=low\r\n"), (32 * 1024, 16 * 1024)), Some("low"));
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=quality\r\nDONNIE_LEAN=0\r\n"), pc8), None);
         assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=1\r\n"), pc8), Some("1"));
         assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=high\r\n"), pc8), Some("high"));
