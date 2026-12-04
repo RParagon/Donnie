@@ -682,9 +682,10 @@ fn total_ram() -> u64 {
 /// How much memory to save on a PC with `ram_mb` of RAM and `vram_mb` on its card (sixmoon 1.2.0's
 /// `auto_lean`): none with 48 GB of RAM or more (Windows shows 48 GB as a little under), else `low`
 /// on a card under 10 GB (its memory is the textures'), else `high`: the copies move to the card
-/// while it has room, so the game takes of the card what it needs. Unknown RAM: none.
+/// while it has room, so the game takes of the card what it needs. Unknown RAM or card: none (sixmoon's
+/// took `high` with the card unknown; a start that cannot read the card does not risk its memory).
 fn auto_lean((ram_mb, vram_mb): (u64, u64)) -> Option<&'static str> {
-    if ram_mb == 0 || ram_mb >= 46 * 1024 {
+    if ram_mb == 0 || ram_mb >= 46 * 1024 || vram_mb == 0 {
         None
     } else if vram_mb > 0 && vram_mb < 10 * 1024 {
         Some("low")
@@ -843,7 +844,8 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
     // the Balanced mode (the recommended one) and Performance put Medium on every PC under 48 GB of
     // RAM, and on an 8 GB card its 6 GB of windows filled the card and lost the device (report #32 of
     // the Launcher do Rafa: an RTX 5060 8 GB in Performance). See [`lean_level`].
-    let lean = lean_level(menu, pc_memory_mb());
+    // (in tests the PC running them does not count: only what the file says)
+    let lean = lean_level(menu, if cfg!(test) { (0, 0) } else { pc_memory_mb() });
     if let Some(level) = lean {
         for (k, v) in [("DONNIE_ALLOCATOR_TRIM", "1"), ("DONNIE_WINDOW_KB", "1024"), ("DONNIE_KEEP_FREED", "0")] {
             s.entry(k.to_owned()).or_insert_with(|| v.to_owned());
@@ -1927,6 +1929,7 @@ mod tests {
         assert_eq!(auto_lean((10 * 1024, 12 * 1024)), Some("high"));
         assert_eq!(auto_lean((16 * 1024, 8 * 1024)), Some("low"));
         assert_eq!(auto_lean((0, 12 * 1024)), None);
+        assert_eq!(auto_lean((32 * 1024, 0)), None);
         let pc8 = (32 * 1024, 8 * 1024);
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=performance\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=balanced\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
