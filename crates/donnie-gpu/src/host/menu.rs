@@ -333,8 +333,8 @@ const ITEMS: &[Item] = &[
     Item { var: "DONNIE_EARLY_DEPTH", tab: 1, label: L3("Teste de profundidade cedo", "Early depth test", "Test de profundidad temprano"), values: ON_UNSET, live: false,
         about: L3("Os pixel shaders testam a profundidade antes, como no console. Ligado = mais fps; só desligue para testar.", "Pixel programs keep the console's early depth test. On = more fps; turn it off only to test.", "Los pixel shaders prueban la profundidad antes, como en la consola. Activado = más fps; desactívalo solo para probar.") },
     // ---- Velocidade ----
-    Item { var: "DONNIE_LEAN", tab: 2, label: L3("Economizar memória", "Save memory", "Ahorrar memoria"), values: &[("", OFF), ("low", L3("Baixo", "Low", "Bajo")), ("1", L3("Médio", "Medium", "Medio")), ("high", L3("Alto", "High", "Alto"))], live: false,
-        about: L3("Menos RAM para o jogo. Baixo: menos cópias e sobras liberadas, nada a mais na placa de vídeo (placas de 8 GB). Médio: e até 6 GB de cópias na placa no lugar da RAM (precisa do Resizable BAR). Alto: as cópias e as texturas usam toda a memória livre da placa, deixando só uma folga para o Windows e os outros programas (pouca RAM e placa de 16 GB ou mais). Medido no Médio: de 21 para 16 a 17 GB de RAM, com os mesmos fps.", "Less RAM for the game. Low: fewer copies and spares freed, nothing more on the graphics card (8 GB cards). Medium: and up to 6 GB of copies on the card instead of RAM (needs Resizable BAR). High: the copies and the textures take all of the card's free memory, leaving only a margin for Windows and other programs (little RAM and a card of 16 GB or more). Measured at Medium: 21 down to 16-17 GB of RAM, at the same fps.", "Menos RAM para el juego. Bajo: menos copias y sobras liberadas, nada más en la tarjeta (tarjetas de 8 GB). Medio: y hasta 6 GB de copias en la tarjeta en lugar de la RAM (necesita Resizable BAR). Alto: las copias y las texturas usan toda la memoria libre de la tarjeta, dejando solo un margen para Windows y los otros programas (poca RAM y tarjeta de 16 GB o más). Medido en Medio: de 21 a 16-17 GB de RAM, con los mismos fps.") },
+    Item { var: "DONNIE_LEAN", tab: 2, label: L3("Economizar memória", "Save memory", "Ahorrar memoria"), values: &[("", L3("Automático", "Automatic", "Automático")), ("0", OFF), ("low", L3("Baixo", "Low", "Bajo")), ("1", L3("Médio", "Medium", "Medio")), ("high", L3("Alto", "High", "Alto"))], live: false,
+        about: L3("Menos RAM para o jogo. Automático (o padrão) escolhe pelo PC: nada com 48 GB de RAM ou mais, Baixo com placa de menos de 10 GB, Alto no resto. Baixo: menos cópias e sobras liberadas, nada a mais na placa de vídeo (placas de 8 GB). Médio: e até 6 GB de cópias na placa no lugar da RAM (precisa do Resizable BAR). Alto: as cópias e as texturas usam toda a memória livre da placa, deixando só uma folga para o Windows e os outros programas (pouca RAM e placa de 16 GB ou mais). Medido no Médio: de 21 para 16 a 17 GB de RAM, com os mesmos fps.", "Less RAM for the game. Automatic (the default) picks by the PC: none with 48 GB of RAM or more, Low with a card under 10 GB, High otherwise. Low: fewer copies and spares freed, nothing more on the graphics card (8 GB cards). Medium: and up to 6 GB of copies on the card instead of RAM (needs Resizable BAR). High: the copies and the textures take all of the card's free memory, leaving only a margin for Windows and other programs (little RAM and a card of 16 GB or more). Measured at Medium: 21 down to 16-17 GB of RAM, at the same fps.", "Menos RAM para el juego. Automático (el predeterminado) elige según el PC: nada con 48 GB de RAM o más, Bajo con tarjeta de menos de 10 GB, Alto en el resto. Bajo: menos copias y sobras liberadas, nada más en la tarjeta (tarjetas de 8 GB). Medio: y hasta 6 GB de copias en la tarjeta en lugar de la RAM (necesita Resizable BAR). Alto: las copias y las texturas usan toda la memoria libre de la tarjeta, dejando solo un margen para Windows y los otros programas (poca RAM y tarjeta de 16 GB o más). Medido en Medio: de 21 a 16-17 GB de RAM, con los mismos fps.") },
     Item { var: "DONNIE_WC_NO_BACK", tab: 2, label: L3("Pular cópias grandes", "Skip big copy-backs", "Saltar copias grandes"), values: ON_UNSET, live: false,
         about: L3("Não copia de volta o que os shaders escrevem em buffers grandes. Ligado = mais fps.", "Shader writes into big write-combined copies are not copied back. On = more fps.", "No copia de vuelta lo que los shaders escriben en búferes grandes. Activado = más fps.") },
     Item { var: "DONNIE_SOFT_VIEWS", tab: 2, label: L3("Views leves (sem travar)", "Soft views (no cut freezes)", "Vistas ligeras (sin congelar)"), values: &[("copies", ON), ("", OFF)], live: false,
@@ -492,7 +492,9 @@ fn recommend(pc: &Pc) -> Vec<(&'static str, &'static str)> {
         // 60 rendered at most: the game renders 25 to 33 in its world, so this only stops the
         // title screen and menus running at hundreds a second for nothing.
         ("DONNIE_MENU_FPS", "60"),
-        ("DONNIE_LEAN", if pc.ram_mb < 48 * 1024 { "1" } else { "" }),
+        // Automatic since 0.1.9 (the start picks by the PC: apps\donnie\src\play.rs `auto_lean`); Medium for every
+        // PC under 48 GB filled 8 GB cards and lost the device (report #32 of the Launcher do Rafa).
+        ("DONNIE_LEAN", ""),
         ("DONNIE_MNK", "1"),
         ("DONNIE_FULLSCREEN", "1"),
     ]
@@ -541,7 +543,8 @@ fn presets(pc: &Pc) -> [(&'static str, Vec<(&'static str, &'static str)>); 3] {
     };
     let framegen = get("DONNIE_MENU_FRAMEGEN");
     [
-        ("quality", mode(["series-x", "4k", "dlaa", framegen, ""])),
+        // (memory saving: Quality none, "0"; the others automatic, "": by the PC since 0.1.9)
+        ("quality", mode(["series-x", "4k", "dlaa", framegen, "0"])),
         (
             "balanced",
             mode([get("DONNIE_MENU_CONSOLE"), get("DONNIE_MENU_RES"), get("DONNIE_MENU_DLSS"), framegen, get("DONNIE_LEAN")]),
@@ -549,7 +552,7 @@ fn presets(pc: &Pc) -> [(&'static str, Vec<(&'static str, &'static str)>); 3] {
         // (DLSS Performance: the Series S scene at 540 lines, 23.3-28.0-30.0 fps; at 720 it was
         // 24.9 in the middle, and Ultra performance's 360 lines made the character flicker, as
         // the title's people do in scenes drawn that small.)
-        ("performance", mode(["series-s", "1440", "performance", most_frames, "1"])),
+        ("performance", mode(["series-s", "1440", "performance", most_frames, ""])),
     ]
 }
 
@@ -2632,9 +2635,9 @@ mod tests {
         let big = recommend(&pc("NVIDIA GeForce RTX 5090", 32, 64));
         assert_eq!((get(&big, "DONNIE_MENU_CONSOLE"), get(&big, "DONNIE_MENU_DLSS"), get(&big, "DONNIE_MENU_FRAMEGEN"), get(&big, "DONNIE_LEAN")), ("series-x".into(), "quality".into(), "4".into(), "".into()));
         let friend = recommend(&pc("NVIDIA GeForce RTX 5060 Ti", 16, 16));
-        assert_eq!((get(&friend, "DONNIE_MENU_CONSOLE"), get(&friend, "DONNIE_MENU_DLSS"), get(&friend, "DONNIE_MENU_FRAMEGEN"), get(&friend, "DONNIE_LEAN")), ("series-s".into(), "performance".into(), "4".into(), "1".into()));
+        assert_eq!((get(&friend, "DONNIE_MENU_CONSOLE"), get(&friend, "DONNIE_MENU_DLSS"), get(&friend, "DONNIE_MENU_FRAMEGEN"), get(&friend, "DONNIE_LEAN")), ("series-s".into(), "performance".into(), "4".into(), "".into()));
         let ti = recommend(&pc("NVIDIA GeForce RTX 4070 Ti", 12, 32));
-        assert_eq!((get(&ti, "DONNIE_MENU_CONSOLE"), get(&ti, "DONNIE_LEAN")), ("series-x".into(), "1".into()));
+        assert_eq!((get(&ti, "DONNIE_MENU_CONSOLE"), get(&ti, "DONNIE_LEAN")), ("series-x".into(), "".into()));
         let old = recommend(&pc("NVIDIA GeForce RTX 3070", 8, 32));
         assert_eq!((get(&old, "DONNIE_MENU_DLSS"), get(&old, "DONNIE_MENU_FRAMEGEN")), ("balanced".into(), "0".into()));
         let amd = recommend(&pc("AMD Radeon RX 7900 XTX", 24, 64));
@@ -2673,7 +2676,7 @@ mod tests {
         }
         assert_eq!((dlss(&quality), dlss(&balanced), dlss(&performance)), (Some("dlaa"), Some("quality"), Some("performance")));
         assert!(quality.1.contains(&("DONNIE_MENU_RES", "4k")) && quality.1.contains(&("DONNIE_MENU_CONSOLE", "series-x")));
-        assert!(performance.1.contains(&("DONNIE_MENU_CONSOLE", "series-s")) && performance.1.contains(&("DONNIE_LEAN", "1")));
+        assert!(performance.1.contains(&("DONNIE_MENU_CONSOLE", "series-s")) && performance.1.contains(&("DONNIE_LEAN", "")));
         assert!(performance.1.contains(&("DONNIE_MENU_FRAMEGEN", "4")), "4x on an RTX 50: its 6x renders fewer frames");
         // The ends do not follow the PC: a small one gets the same Quality and Performance.
         let small = Pc { gpu: "NVIDIA GeForce RTX 3060".into(), ram_mb: 16 * 1024, vram_mb: 8 * 1024, ..Default::default() };
