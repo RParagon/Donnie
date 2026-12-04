@@ -3812,9 +3812,10 @@ fn slot_evict(video: Option<[u64; 4]>, idle_ms: u64, frames: u64, flush: u8) -> 
             // of those ~740 MB, never starts, and the textures wait for good
             // (Darner's #3829: 5,365 MB against the queue's line of 5,272 MB, 4,621 MB
             // against eviction's 5,251 MB; on an 8 GB card the waiting
-            // textures flicker black). `DONNIE_SLOT_EVICT_KEPT=0`: as
+            // textures flicker black). Since 0.1.8 only with `DONNIE_SLOT_EVICT_KEPT=1`; off: as
             // before, without them.
-            let count_kept = crate::toggled!("DONNIE_SLOT_EVICT_KEPT");
+            // Donnie 0.1.8: off unless asked (=1). It came on in 0.1.6 with four other Darner ports at once, and the panel's FPS by version fell from 0.1.5 (14.5 real, 49 with frame generation) to 0.1.6/0.1.7 (12.5, 36); which one, if any, is not known, so each comes back on alone once the panel shows it costs nothing.
+            let count_kept = crate::asked_for!("DONNIE_SLOT_EVICT_KEPT");
             let counted = if count_kept {
                 queue_use(video, used)
             } else {

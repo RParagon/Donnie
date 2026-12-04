@@ -2,6 +2,11 @@
 
 ## Próxima versão
 
+## 0.1.8
+- De volta ao jeito da 0.1.5 nas mudanças de memória e de travas que vieram do Darner na 0.1.6. Pelo painel, o FPS caiu da 0.1.5 (14,5 de verdade, 49 com geração de quadros) para a 0.1.6 e a 0.1.7 (12,5 e 36), e não dá para saber qual das cinco foi, porque entraram juntas. Elas continuam no Donnie, desligadas, e voltam uma por vez, só quando o painel mostrar que não custam nada: `DONNIE_HEAP_WINDOWS_USED=1`, `DONNIE_SLOT_EVICT_KEPT=1`, `DONNIE_NEUTRAL_ALL_KINDS=1`, `DONNIE_KEPT_APART=1`, `DONNIE_ALIAS_CHECK_UNLOCKED=1`.
+- Ficam ligadas as correções de queda da 0.1.6 (saves, chamadas assíncronas, filas, shaders inválidos) e o motivo da queda no log da partida.
+- Donnie AMD: a textura de espera para todos os tipos de vista (`DONNIE_NEUTRAL_ALL_KINDS`) volta a vir desligada, como na 0.1.1.
+
 ## 0.1.7
 - "Pele sem ruído colorido" (F1 > SISTEMA) agora vem desligada. Ela faz a camada esperar a placa a cada pele montada, e depois da 0.1.6, que trouxe a opção ligada, o jogo ficou menos fluido para muita gente. O ruído que ela corrige é raro; quem vir pode ligar de volta no F1 (ou `DONNIE_BAKE_SETTLE=1`).
 

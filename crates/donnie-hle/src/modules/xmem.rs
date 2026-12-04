@@ -2312,9 +2312,12 @@ fn map_aliases_by_page(pages: &[(usize, Option<usize>)]) -> bool {
     // will be then.
     {
         let _busy = Busy::begin();
-        // Read-only pre-check: taking `title_memory_remapping()` (`ALL`) here
-        // would stall every concurrent range-locked GPU reader across the whole
-        // address space even though no page mapping changes until the loop below.
+        // Read-only pre-check. Darner (9ac7f7a) leaves `title_memory_remapping()` (`ALL`) out here, since no page
+        // mapping changes until the loop below; Donnie 0.1.6 did the same. Donnie 0.1.8 takes it again unless
+        // `DONNIE_ALIAS_CHECK_UNLOCKED=1`: one of the five 0.1.6 changes waiting for the panel to clear them.
+        static UNLOCKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let _changing = (!*UNLOCKED.get_or_init(|| std::env::var_os("DONNIE_ALIAS_CHECK_UNLOCKED").is_some_and(|v| v == "1")))
+            .then(donnie_gpu::title_memory_remapping);
         let physical = physical();
         if let Some(from) = missing_source(pages, |page| physical.slice_at(page).is_some()) {
             tracing::warn!(from = format_args!("{from:#x}"), "a page-mapping copy from a page that is not mapped: nothing changed");
