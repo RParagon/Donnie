@@ -29,3 +29,6 @@ Vale também para o Donnie AMD se o `amd/` tiver a mesma impressão do tradutor 
 
 ## Carro acelerando com o clique (teclado e mouse)
 Um caso visto em 03/12 (Discord): com "Teclado e mouse" ligado, o clique esquerdo acelerava o carro. Dirigindo, o mouse nativo manda o clique como RB (`overlay_mouse_mapping`, `gameinput.rs`) só se `mousehook::vehicle_seat()` disser `Driver`; se a leitura do assento não liga (`BASE` = 0, a mira nativa não instalada, ou um veículo que ela não reconhece), o clique fica como RT, que no carro acelera. Pedir o log da partida (procurar "vehicle seat state changed" e "native mouse hook not installed"). Proposta: avisar na tela e no log quando a mira nativa não instalar (hoje só `tracing::warn!`).
+
+## Controle de PlayStation no Donnie AMD
+O Donnie AMD (base jaxe) não lê o DualSense/DualShock direto: só XInput. O Donnie NVIDIA lê pelo `crates/donnie-hle/src/modules/gameinput/playstation.rs` (HID, USB e Bluetooth, com vibração; do VIscosity, GPL-3.0). Report #27 (03/12): DualSense funcionando só no Leila. Proposta: trazer o `playstation.rs` para `amd/crates/donnie-hle/src/modules/gameinput*` (conferir a estrutura do gameinput do jaxe), com XInput tendo prioridade como no NVIDIA.
