@@ -10448,14 +10448,41 @@ impl HostList {
         if n > 1000 {
             return false;
         }
-        let allocator = self.allocator.lock().unwrap_or_else(|e| e.into_inner());
+        let mut allocator = self.allocator.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: the list was never submitted since it was last reset, and
         // its allocator is the one it was recorded with.
         let empty = unsafe { self.list.Reset(&allocator.0, None).and_then(|()| self.list.Close()) };
-        drop(allocator);
         if let Err(again) = empty {
-            tracing::error!(error = %again, "a host command list that did not close could not be closed empty either");
-            return false;
+            // O D3D12 pode recusar o mesmo alocador (Reset: 0x80070057, "o
+            // alocador está em uso por uma lista gravando": a que não fechou).
+            // Era assim que a recuperação falhava nos reports #34 a #36 (04/12):
+            // "could not be closed empty either". Um alocador novo não está
+            // preso a nada: a lista é reiniciada com ele e fechada vazia, e ele
+            // fica no lugar do velho, que vai para trás dos envios ainda
+            // rodando (nunca enviado desde o último reset, mas por garantia).
+            // SAFETY: plain object creation.
+            let fresh: Option<ID3D12CommandAllocator> =
+                host().and_then(|h| unsafe { h.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT) }.ok());
+            // SAFETY: as above; the fresh allocator is new and empty.
+            let with_fresh = fresh.map(|f| unsafe { self.list.Reset(&f, None).and_then(|()| self.list.Close()) }.map(|()| f));
+            match with_fresh {
+                Some(Ok(fresh)) => {
+                    retire(std::mem::replace(&mut allocator.0, fresh));
+                    allocator.1 = now_ms();
+                    tracing::error!(error = %again, "a host command list that did not close was closed empty with a new allocator (its own was refused)");
+                }
+                other => {
+                    drop(allocator);
+                    let last = match other {
+                        Some(Err(e)) => e,
+                        _ => again,
+                    };
+                    tracing::error!(error = %last, "a host command list that did not close could not be closed empty either");
+                    return false;
+                }
+            }
+        } else {
+            drop(allocator);
         }
         if n <= 20 || n.is_power_of_two() {
             tracing::error!(
