@@ -2,6 +2,10 @@
 
 ## Próxima versão
 
+## 0.1.9
+- Economizar memória automático, como no sixmoon 1.2.0: o Donnie escolhe pelo PC. Nada com 48 GB de RAM ou mais, Baixo com placa de vídeo de menos de 10 GB, Alto no resto. Antes, os modos Equilíbrio e Desempenho punham o Médio para todo PC com menos de 48 GB de RAM, e numa placa de 8 GB as cópias enchiam a memória de vídeo e a placa parava (report #32 do Launcher do Rafa: RTX 5060 8 GB no Desempenho). Vale também para quem já tinha o Médio gravado nesses modos. No modo Personalizado, a escolha da pessoa continua valendo (F1 > VELOCIDADE > Economizar memória: Automático, Desligado, Baixo, Médio ou Alto). O modo Qualidade continua sem economizar.
+- O nível Baixo deixa na placa as janelas de memória que cabem nela (os 4 GB padrão), como no sixmoon 1.2.0: sem elas, uma placa de 8 GB lia tudo pelo barramento (7,3 fps no teste do sixmoon, contra 21,4).
+
 ## 0.1.8
 - De volta ao jeito da 0.1.5 nas mudanças de memória e de travas que vieram do Darner na 0.1.6. Pelo painel, o FPS caiu da 0.1.5 (14,5 de verdade, 49 com geração de quadros) para a 0.1.6 e a 0.1.7 (12,5 e 36), e não dá para saber qual das cinco foi, porque entraram juntas. Elas continuam no Donnie, desligadas, e voltam uma por vez, só quando o painel mostrar que não custam nada: `DONNIE_HEAP_WINDOWS_USED=1`, `DONNIE_SLOT_EVICT_KEPT=1`, `DONNIE_NEUTRAL_ALL_KINDS=1`, `DONNIE_KEPT_APART=1`, `DONNIE_ALIAS_CHECK_UNLOCKED=1`.
 - Ficam ligadas as correções de queda da 0.1.6 (saves, chamadas assíncronas, filas, shaders inválidos) e o motivo da queda no log da partida.

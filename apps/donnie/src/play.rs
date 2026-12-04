@@ -658,6 +658,59 @@ fn fidelityfx_dir(here: &Path) -> Option<PathBuf> {
     named.into_iter().chain(ours).chain(beside).find(|d| has_fsr(d))
 }
 
+/// The PC's RAM and its card's memory, in MB (0 where unknown).
+fn pc_memory_mb() -> (u64, u64) {
+    let vram = donnie_shader::emit::host::hardware_adapter().map_or(0, |(_, _, vram)| vram >> 20);
+    (total_ram() >> 20, vram)
+}
+
+#[cfg(windows)]
+fn total_ram() -> u64 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    // SAFETY: a zeroed MEMORYSTATUSEX with its length set is what the call takes.
+    let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+    status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+    // SAFETY: `status` is valid and sized.
+    if unsafe { GlobalMemoryStatusEx(&mut status) } != 0 { status.ullTotalPhys } else { 0 }
+}
+
+#[cfg(not(windows))]
+fn total_ram() -> u64 {
+    0
+}
+
+/// How much memory to save on a PC with `ram_mb` of RAM and `vram_mb` on its card (sixmoon 1.2.0's
+/// `auto_lean`): none with 48 GB of RAM or more (Windows shows 48 GB as a little under), else `low`
+/// on a card under 10 GB (its memory is the textures'), else `high`: the copies move to the card
+/// while it has room, so the game takes of the card what it needs. Unknown RAM: none.
+fn auto_lean((ram_mb, vram_mb): (u64, u64)) -> Option<&'static str> {
+    if ram_mb == 0 || ram_mb >= 46 * 1024 {
+        None
+    } else if vram_mb > 0 && vram_mb < 10 * 1024 {
+        Some("low")
+    } else {
+        Some("high")
+    }
+}
+
+/// The memory saving level of a start (`DONNIE_LEAN`), from the menu's file and the PC:
+/// - the Balanced and Performance modes: the PC's ([`auto_lean`]), whatever an older file kept
+///   (0.1.8 and before wrote Medium, `1`, there for every PC under 48 GB of RAM);
+/// - the Quality mode: none, as before (its file has no line);
+/// - otherwise the player's: `low`, `1` (Medium) or `high`; `0` none; no line, the PC's.
+fn lean_level(menu: &[(String, String)], pc: (u64, u64)) -> Option<&'static str> {
+    let saved = |k: &str| menu.iter().rev().find(|(n, _)| n == k).map(|(_, v)| v.trim());
+    match (saved("DONNIE_PRESET"), saved("DONNIE_LEAN")) {
+        (Some("balanced" | "performance"), _) => auto_lean(pc),
+        (Some("quality"), None | Some("")) => None,
+        (_, Some("low")) => Some("low"),
+        (_, Some("1")) => Some("1"),
+        (_, Some("high")) => Some("high"),
+        (_, Some("0")) => None,
+        _ => auto_lean(pc),
+    }
+}
+
 /// The lines `NAME=value` of the menu's file.
 fn parse_menu(text: &str) -> Vec<(String, String)> {
     text.lines()
@@ -786,7 +839,11 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
     // `1` (medium, as before) puts up to 6 GB of windows there, `high` lets the copies and the
     // textures take the card's memory up to a margin (`crate::residency::card_room_high`: a PC
     // short of RAM whose card has room). A value the file sets itself is kept.
-    let lean = menu.iter().find(|(k, _)| k == "DONNIE_LEAN").map(|(_, v)| v.trim()).filter(|v| matches!(*v, "low" | "1" | "high"));
+    // Since 0.1.9 (from sixmoon 1.2.0, 19051eb) the level follows the PC by default ([`auto_lean`]):
+    // the Balanced mode (the recommended one) and Performance put Medium on every PC under 48 GB of
+    // RAM, and on an 8 GB card its 6 GB of windows filled the card and lost the device (report #32 of
+    // the Launcher do Rafa: an RTX 5060 8 GB in Performance). See [`lean_level`].
+    let lean = lean_level(menu, pc_memory_mb());
     if let Some(level) = lean {
         for (k, v) in [("DONNIE_ALLOCATOR_TRIM", "1"), ("DONNIE_WINDOW_KB", "1024"), ("DONNIE_KEEP_FREED", "0")] {
             s.entry(k.to_owned()).or_insert_with(|| v.to_owned());
@@ -797,7 +854,11 @@ fn settings(o: &Play, menu: &[(String, String)], streamline: Option<&Path>) -> (
             }
         };
         match level {
-            "low" => set_unless_file(&mut s, "DONNIE_WINDOWS_BAR_MB", "0"),
+            // (`low` once took the windows off the card too, DONNIE_WINDOWS_BAR_MB=0: with an 8 GB card
+            // the card then read every window through the bus, 133 ms of the card a frame and 7.3 fps,
+            // against 21.4 with the default's 4 GB, which the card's own line holds to what fits.
+            // sixmoon's Portwatch test, the card's budget held to 7,000 MB, 3 December 2026.)
+            "low" => {}
             "high" => {
                 set_unless_file(&mut s, "DONNIE_WINDOWS_BAR_MB", "65536");
                 set_unless_file(&mut s, "DONNIE_CARD_ROOM_HIGH", "1");
@@ -1854,6 +1915,31 @@ mod tests {
         // Again, with nothing left to clear.
         assert_eq!(clear_shaders_in(&cache).unwrap(), 0);
         let _ = std::fs::remove_dir_all(&cache);
+    }
+
+    /// 0.1.9: memory saving follows the PC (sixmoon 1.2.0's `auto_lean`) in the modes and when the
+    /// player chose nothing, a 0.1.8 file's Medium no longer holds in a mode, and Low keeps the
+    /// default 4 GB of windows on the card (with none there an 8 GB card ran at 7.3 fps).
+    #[test]
+    fn memory_saving_follows_the_pc() {
+        assert_eq!(auto_lean((64 * 1024, 32 * 1024)), None);
+        assert_eq!(auto_lean((32 * 1024, 12 * 1024)), Some("high"));
+        assert_eq!(auto_lean((10 * 1024, 12 * 1024)), Some("high"));
+        assert_eq!(auto_lean((16 * 1024, 8 * 1024)), Some("low"));
+        assert_eq!(auto_lean((0, 12 * 1024)), None);
+        let pc8 = (32 * 1024, 8 * 1024);
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=performance\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=balanced\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=quality\r\n"), pc8), None);
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=quality\r\nDONNIE_LEAN=0\r\n"), pc8), None);
+        assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=1\r\n"), pc8), Some("1"));
+        assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=high\r\n"), pc8), Some("high"));
+        assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=0\r\n"), pc8), None);
+        assert_eq!(lean_level(&parse_menu(""), pc8), Some("low"));
+        assert_eq!(lean_level(&parse_menu(""), (64 * 1024, 24 * 1024)), None);
+        let (s, _) = settings(&options(), &parse_menu("DONNIE_LEAN=low\r\n"), None);
+        assert_eq!(s.get("DONNIE_WINDOWS_BAR_MB").map(String::as_str), Some("4096"));
+        assert_eq!(s.get("DONNIE_ALLOCATOR_TRIM").map(String::as_str), Some("1"));
     }
 
     fn options() -> Play {
