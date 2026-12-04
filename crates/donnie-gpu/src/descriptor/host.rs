@@ -473,7 +473,8 @@ enum Neutral {
 /// for is not yet attributed.
 pub(crate) fn neutral_all_kinds() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DONNIE_NEUTRAL_ALL_KINDS").is_none_or(|v| v != "0"))
+    // Donnie 0.1.8: off unless asked (=1). It came on in 0.1.6 with four other Darner ports at once, and the panel's FPS by version fell from 0.1.5 (14.5 real, 49 with frame generation) to 0.1.6/0.1.7 (12.5, 36); which one, if any, is not known, so each comes back on alone once the panel shows it costs nothing.
+    *ON.get_or_init(|| std::env::var_os("DONNIE_NEUTRAL_ALL_KINDS").is_some_and(|v| v == "1"))
 }
 
 /// The gray (0x80 in every channel) stand-in texture of `kind`, made once.
@@ -6057,7 +6058,8 @@ fn view_extent() -> bool {
 /// 13,500 tables a frame waited 17 to 20 ms between them (all threads), with
 /// nine tenths of their time in [`HostHeap::dynamic`] spent on the lock.
 fn kept_apart() -> bool {
-    crate::toggled!("DONNIE_KEPT_APART")
+    // Donnie 0.1.8: off unless asked (=1). It came on in 0.1.6 with four other Darner ports at once, and the panel's FPS by version fell from 0.1.5 (14.5 real, 49 with frame generation) to 0.1.6/0.1.7 (12.5, 36); which one, if any, is not known, so each comes back on alone once the panel shows it costs nothing.
+    crate::asked_for!("DONNIE_KEPT_APART")
 }
 
 /// The host copy buffer view `view` reads, and the title range (address,
