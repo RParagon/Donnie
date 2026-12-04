@@ -1934,6 +1934,10 @@ mod tests {
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=performance\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=balanced\r\nDONNIE_LEAN=1\r\n"), pc8), Some("low"));
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=quality\r\n"), pc8), None);
+        // The steps added with Darner's six: High and Medium by the PC, Ultra performance its own.
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=high\r\n"), pc8), auto_lean(pc8));
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=medium\r\n"), pc8), auto_lean(pc8));
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=ultraperformance\r\nDONNIE_LEAN=high\r\n"), pc8), Some("high"));
         assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=quality\r\nDONNIE_LEAN=0\r\n"), pc8), None);
         assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=1\r\n"), pc8), Some("1"));
         assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=high\r\n"), pc8), Some("high"));

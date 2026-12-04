@@ -214,7 +214,7 @@ const T: Texts = Texts {
         L3("Copia o save do jogo para Documentos\\donnie saves (uma pasta com a data e a hora) e abre a pasta. Dá para guardar, mandar para outro PC ou importar depois.", "Copies the game's save to Documents\\donnie saves (a folder named with the date and time) and opens it. Keep it, take it to another PC or import it later.", "Copia la partida a Documentos\\donnie saves (una carpeta con la fecha y la hora) y la abre. Puedes guardarla, llevarla a otro PC o importarla después."),
         L3("Usa o save mais novo de Documentos\\donnie saves (uma exportação ou uma pasta com 'saves' dentro, posta lá). Ele entra na próxima vez que o jogo abrir, antes de carregar; o save de agora é guardado antes, numa pasta 'antes-de-importar'.", "Takes the newest save in Documents\\donnie saves (an export, or a folder with 'saves' in it put there). It goes in at the next start, before the game loads; the current save is kept first, in an 'antes-de-importar' folder.", "Usa la partida más nueva de Documentos\\donnie saves (una exportación o una carpeta con 'saves' dentro). Entra la próxima vez que se abra el juego, antes de cargar; la partida actual se guarda antes, en una carpeta 'antes-de-importar'."),
         L3("Salva o que mudou aqui no F1 e fecha o jogo, como o X da janela: o jogo é avisado antes de fechar. O progresso é o que o jogo já salvou sozinho.", "Saves what changed here in F1 and quits the game, as the window's close button does: the game is told before it closes. Your progress is what the game saved by itself.", "Guarda lo que cambió aquí en F1 y cierra el juego, como la X de la ventana: el juego recibe el aviso antes de cerrarse. El progreso es lo que el juego ya guardó solo."),
-        L3("Fecha este menu. F1 ou Esc também fecham.", "Closes this menu. F1 or Esc close it too.", "Cierra este menú. F1 o Esc también lo cierran."),
+        L3("Fecha este menu. F1 ou Esc também fecham. Donnie é software livre (GPL-3.0), sem garantia, feito a partir do sixmoon e do foxhound: créditos e licença no README do projeto.", "Closes this menu. F1 or Esc close it too. Donnie is free software (GPL-3.0), with no warranty, made from sixmoon and foxhound: credits and licence in the project's README.", "Cierra este menú. F1 o Esc también lo cierran. Donnie es software libre (GPL-3.0), sin garantía, hecho a partir de sixmoon y foxhound: créditos y licencia en el README del proyecto."),
     ],
     confirm_quit: L3("Enter de novo: salva e fecha o jogo", "Enter again: save and quit the game", "Enter de nuevo: guarda y cierra el juego"),
     confirm_import: L3("Clique ou Enter DE NOVO para confirmar: importar na próxima vez que o jogo abrir o save", "Click or Enter AGAIN to confirm: import at the next start the save", "Clic o Enter OTRA VEZ para confirmar: importar la próxima vez la partida"),
@@ -271,8 +271,10 @@ const IMPORT: usize = 5;
 const QUIT: usize = 6;
 /// The setting that turns MFG Unlocker on.
 const MFG: &str = "DONNIE_MFG_UNLOCKER";
-/// The last line of the box: where this build comes from.
-const REPO: &str = "Donnie · Launcher do Rafa · base: sixmoon (srmoon), foxhound · GPL-3.0";
+/// The last line of the box: the port's name alone (2026-12-04, the player's choice). Where it comes
+/// from and its licence are said in the README and in CLOSE's text (`about_actions`), which keeps
+/// the GPL-3.0's notice in the menu, as sixmoon's footer had it.
+const REPO: &str = "Donnie";
 
 /// A setting: the variable, its tab, its name, the values it takes (`""`: not
 /// set, the build's own default), whether a change applies at once, and what
@@ -299,10 +301,10 @@ const fn same(s: &'static str) -> L3 {
 #[rustfmt::skip]
 const ITEMS: &[Item] = &[
     // ---- Imagem ----
-    Item { var: PRESET, tab: 0, label: L3("Modo", "Mode", "Modo"), values: &[("", L3("Personalizado", "Custom", "Personalizado")), ("quality", L3("Qualidade", "Quality", "Calidad")), ("balanced", L3("Equilibrado", "Balanced", "Equilibrado")), ("performance", L3("Desempenho", "Performance", "Rendimiento"))], live: false,
-        about: L3("Qualidade dá o máximo de imagem e Desempenho o máximo de fps, em qualquer PC; Equilibrado escolhe pelo seu PC. Os três travam Imagem, Luz e Velocidade. Personalizado deixa mexer em tudo. Controles e Sistema ficam sempre livres.", "Quality gives the most picture and Performance the most frame rate, on any PC; Balanced picks for your PC. The three lock Picture, Light and Speed. Custom lets you change everything. Controls and System are always yours.", "Calidad da la mejor imagen y Rendimiento los máximos fps, en cualquier PC; Equilibrado elige según tu PC. Los tres bloquean Imagen, Luz y Velocidad. Personalizado te deja cambiarlo todo. Controles y Sistema siempre quedan libres.") },
+    Item { var: PRESET, tab: 0, label: L3("Modo", "Mode", "Modo"), values: &[("", L3("Personalizado", "Custom", "Personalizado")), ("quality", L3("Qualidade (máximo)", "Quality (most)", "Calidad (máximo)")), ("high", L3("Alto", "High", "Alto")), ("balanced", L3("Equilibrado (seu PC)", "Balanced (your PC)", "Equilibrado (tu PC)")), ("medium", L3("Médio", "Medium", "Medio")), ("performance", L3("Desempenho", "Performance", "Rendimiento")), ("ultraperformance", L3("Ultra desempenho", "Ultra performance", "Ultra rendimiento"))], live: false,
+        about: L3("Seis degraus, do mais bonito ao mais leve: Qualidade (4K e DLAA), Alto (1440p, DLSS Qualidade), Equilibrado (o que cabe no seu PC), Médio (1080p para 1440p, DLSS Equilibrado), Desempenho (Series S, DLSS Desempenho) e Ultra desempenho (Series S no menor tamanho, para placa fraca; imagem mais mole). Todos travam Imagem, Luz e Velocidade. Personalizado deixa mexer em tudo. Controles e Sistema ficam sempre livres.", "Six steps, from the best looking to the lightest: Quality (4K and DLAA), High (1440p, DLSS Quality), Balanced (what fits your PC), Medium (1080p to 1440p, DLSS Balanced), Performance (Series S, DLSS Performance) and Ultra performance (Series S at its smallest, for a weak card; softer picture). They all lock Picture, Light and Speed. Custom lets you change everything. Controls and System are always yours.", "Seis escalones, del más bonito al más ligero: Calidad (4K y DLAA), Alto (1440p, DLSS Calidad), Equilibrado (lo que cabe en tu PC), Medio (1080p a 1440p, DLSS Equilibrado), Rendimiento (Series S, DLSS Rendimiento) y Ultra rendimiento (Series S en su tamaño menor, para tarjeta débil; imagen más suave). Todos bloquean Imagen, Luz y Velocidad. Personalizado te deja cambiarlo todo. Controles y Sistema siempre quedan libres.") },
     Item { var: "DONNIE_MENU_DLSS", tab: 0, label: L3("DLSS", "DLSS", "DLSS"), values: &[("quality", L3("Qualidade", "Quality", "Calidad")), ("balanced", L3("Equilibrado", "Balanced", "Equilibrado")), ("performance", L3("Desempenho", "Performance", "Rendimiento")), ("ultraperformance", L3("Ultra desempenho", "Ultra performance", "Ultra rendimiento")), ("dlaa", L3("DLAA (nativo)", "DLAA (native)", "DLAA (nativo)")), ("off", OFF)], live: false,
-        about: L3("O upscaler da NVIDIA (só placas RTX) no lugar do do jogo. Qualidade = melhor imagem; Desempenho = mais fps; Ultra desempenho = o mais leve, para placa fraca (imagem mais mole; use com o modelo L); DLAA = sem upscale, mais pesado; Desligado = o upscaler do próprio jogo.", "NVIDIA's upscaler (RTX cards only) in place of the game's. Quality = best picture; Performance = more fps; Ultra performance = the lightest, for a weak card (softer picture; use it with model L); DLAA = no upscale, heavier; Off = the game's own upscaler.", "El upscaler de NVIDIA en lugar del del juego. Calidad = mejor imagen; Rendimiento = más fps; DLAA = sin upscale, más pesado; Desactivado = el del propio juego.") },
+        about: L3("O upscaler da NVIDIA (só placas RTX) no lugar do upscaler do jogo. Qualidade = melhor imagem; Desempenho = mais fps; Ultra desempenho = o mais leve, para placa fraca (imagem mais mole; use com o modelo L); DLAA = sem upscale, mais pesado; Desligado = o upscaler do próprio jogo.", "NVIDIA's upscaler (RTX cards only) in place of the game's. Quality = best picture; Performance = more fps; Ultra performance = the lightest, for a weak card (softer picture; use it with model L); DLAA = no upscale, heavier; Off = the game's own upscaler.", "El upscaler de NVIDIA en lugar del del juego. Calidad = mejor imagen; Rendimiento = más fps; DLAA = sin upscale, más pesado; Desactivado = el del propio juego.") },
     Item { var: "DONNIE_MENU_FRAMEGEN", tab: 0, label: L3("Geração de quadros", "Frame generation", "Generación de cuadros"), values: &[("0", OFF), ("2", same("2x")), ("3", same("3x")), ("4", same("4x")), ("5", same("5x")), ("6", L3("6x (máximo)", "6x (most)", "6x (máximo)")), ("7", L3("Dinâmico (RTX 50)", "Dynamic (RTX 50)", "Dinámico (RTX 50)"))], live: false,
         about: L3("Quadros que a placa gera entre os renderizados: 2x mostra o dobro, 4x o quádruplo. Mais de 2x só em RTX 50. Dinâmico: a placa escolhe sozinha quantos gerar para chegar na taxa do monitor (só RTX 50; nas outras fica 2x). Aumenta a fluidez, não a resposta dos controles.", "Frames the card makes between the rendered ones: 2x shows twice as many, 4x four times. More than 2x needs an RTX 50. Dynamic: the card picks how many to make to reach the display's refresh rate (RTX 50 only; 2x on others). Smoother, not more responsive.", "Cuadros que la tarjeta genera entre los renderizados: 2x muestra el doble, 4x el cuádruple. Más de 2x solo en RTX 50. Dinámico: la tarjeta elige cuántos generar para llegar a la tasa del monitor (solo RTX 50; en las demás queda 2x). Más fluidez, no más respuesta.") },
     Item { var: "DONNIE_MENU_FG_TYPE", tab: 0, label: L3("Tipo de geração", "Frame gen type", "Tipo de generación"), values: &[("auto", same("Auto")), ("dlss", same("DLSS")), ("fsr", L3("FSR 3 (placas antigas)", "FSR 3 (older cards)", "FSR 3 (tarjetas antiguas)"))], live: false,
@@ -363,7 +365,7 @@ const ITEMS: &[Item] = &[
     Item { var: "DONNIE_BAKE_SETTLE", tab: 4, label: L3("Pele sem ruído colorido", "Skin without colour noise", "Piel sin ruido de color"), values: UNSET_ON, live: false,
         about: L3("Corrige o ruído colorido (como chuvisco de TV) que às vezes aparece na pele dos personagens: a camada espera a placa terminar antes de montar a pele. Vem desligado: a espera pode causar engasgos ao aparecer um personagem novo. Ligue só se vir o ruído. Vale ao reiniciar o jogo.", "Fixes the colour noise (like TV static) that sometimes shows on characters' skin: the layer waits for the card to finish before building the skin. Off by default: the wait can cause hitches when a new character appears. Turn it on only if you see the noise. Applies when the game restarts.", "Corrige el ruido de color (como nieve de TV) que a veces aparece en la piel de los personajes: la capa espera a que la tarjeta termine antes de montar la piel. Viene desactivado: la espera puede causar tirones al aparecer un personaje nuevo. Actívalo solo si ves el ruido. Se aplica al reiniciar el juego.") },
     Item { var: "DONNIE_PANEL", tab: 4, label: L3("Painel de números (F3)", "Stats panel (F3)", "Panel de números (F3)"), values: &[("0", OFF), ("1", ON)], live: true,
-        about: L3("Números da camada (fps, cópias, memória) no canto da tela. F3 também liga e desliga. Custa um pouco de fps.", "The layer's numbers (fps, copies, memory) in the corner. F3 shows and hides it too. Costs a little fps.", "Números de la capa (fps, copias, memoria) en la esquina. F3 también lo muestra y oculta. Cuesta un poco de fps.") },
+        about: L3("Números da camada (fps, cópias, memória) no canto da tela. Jogando, F3 abre; F3 de novo mostra mais informações (média, 1% mais lentos, placa, processador, shaders, avisos); a terceira vez fecha. Custa um pouco de fps.", "The layer's numbers (fps, copies, memory) in the corner. While playing, F3 shows it; F3 again shows more (average, 1% low, card, processor, shaders, warnings); a third time hides it. Costs a little fps.", "Números de la capa (fps, copias, memoria) en la esquina. Jugando, F3 lo abre; F3 otra vez muestra más (media, 1% más lentos, tarjeta, procesador, shaders, avisos); la tercera vez lo cierra. Cuesta un poco de fps.") },
     Item { var: "DONNIE_ULTRAWIDE", tab: 4, label: L3("Ultrawide (monitor 21:9, 32:9)", "Ultrawide (21:9, 32:9 monitor)", "Ultrawide (monitor 21:9, 32:9)"), values: UNSET_ON, live: false,
         about: L3("Num monitor mais largo que 16:9, o jogo no tamanho do monitor, com o campo de visão e o HUD certos, sem as faixas pretas (o mod VI-Ultrawide, da comunidade, baixado uma vez). Em teste: pode quebrar o mapa do menu de pausa. Num monitor 16:9 não muda nada. Vale ao reiniciar o jogo.", "On a monitor wider than 16:9, the game at the monitor's size with the right field of view and HUD, no black bars (the community VI-Ultrawide mod, downloaded once). Testing: it can break the pause menu's map. On a 16:9 monitor nothing changes. Applies when the game restarts.", "En un monitor más ancho que 16:9, el juego al tamaño del monitor, con el campo de visión y el HUD correctos, sin barras negras (el mod VI-Ultrawide de la comunidad, descargado una vez). En prueba: puede romper el mapa del menú de pausa. En un monitor 16:9 no cambia nada. Se aplica al reiniciar el juego.") },
     Item { var: "DONNIE_FULLSCREEN", tab: 4, label: L3("Tela cheia (sem borda)", "Fullscreen (no border)", "Pantalla completa (sin borde)"), values: UNSET_ON, live: false,
@@ -433,7 +435,7 @@ impl Pc {
 }
 
 /// The processor's name, as Windows keeps it.
-fn cpu_name() -> Option<String> {
+pub(super) fn cpu_name() -> Option<String> {
     use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (key, value) = (wide("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"), wide("ProcessorNameString"));
@@ -506,15 +508,19 @@ const PRESET: &str = "DONNIE_PRESET";
 /// stay the player's: keys, language, full screen and panels change no frame rate).
 const LOCKED_TABS: [usize; 3] = [0, 1, 2];
 
-/// The modes' settings (`DONNIE_PRESET`): Balanced is the recommended ones for `pc`
-/// ([`recommend`]); Quality and Performance are the two ends donnie has, whatever the PC
+/// The modes' settings (`DONNIE_PRESET`), six steps like Darner's (the owner's ask,
+/// 2026-12-04): Balanced is the recommended ones for `pc` ([`recommend`]); High and Medium
+/// the steps between it and the ends (High: the Series X at 1440 lines with DLSS Quality;
+/// Medium: 1080 lines grown to 1440 with DLSS Balanced); Ultra performance the step below
+/// Performance for a weak card (DLSS Ultra performance with its model L, the most memory
+/// saving). Quality and Performance are the two ends donnie has, whatever the PC
 /// (the player's choice, 2026-11-30): Quality the 3840x2160 output with DLAA, the Series X
 /// profile and no memory saving; Performance the Series S profile at 540 lines, memory saved
 /// and frame generation (4x on an RTX 50, 2x on the others, where FSR 3 makes it on cards
 /// without DLSS frame generation). Frame generation
 /// follows the card in all three: a factor it cannot make is refused. The title's own full
 /// ray tracing off in all three (experimental, and it costs most of the frame rate).
-fn presets(pc: &Pc) -> [(&'static str, Vec<(&'static str, &'static str)>); 3] {
+fn presets(pc: &Pc) -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
     const KEYS: [&str; 6] =
         ["DONNIE_MENU_CONSOLE", "DONNIE_MENU_RES", "DONNIE_MENU_DLSS", "DONNIE_MENU_FRAMEGEN", "DONNIE_MENU_FG_TYPE", "DONNIE_LEAN"];
     let rec = recommend(pc);
@@ -545,14 +551,24 @@ fn presets(pc: &Pc) -> [(&'static str, Vec<(&'static str, &'static str)>); 3] {
     [
         // (memory saving: Quality none, "0"; the others automatic, "": by the PC since 0.1.9)
         ("quality", mode(["series-x", "4k", "dlaa", framegen, "0"])),
+        ("high", mode(["series-x", "1440", "quality", framegen, ""])),
         (
             "balanced",
             mode([get("DONNIE_MENU_CONSOLE"), get("DONNIE_MENU_RES"), get("DONNIE_MENU_DLSS"), framegen, get("DONNIE_LEAN")]),
         ),
+        ("medium", mode(["series-x", "1080to1440", "balanced", framegen, ""])),
         // (DLSS Performance: the Series S scene at 540 lines, 23.3-28.0-30.0 fps; at 720 it was
         // 24.9 in the middle, and Ultra performance's 360 lines made the character flicker, as
         // the title's people do in scenes drawn that small.)
         ("performance", mode(["series-s", "1440", "performance", most_frames, ""])),
+        // (The Series S scene at 360 lines: the lightest donnie has, for a weak card; its people
+        // may flicker, so model L, the one NVIDIA made for Ultra performance, and the most
+        // memory saving.)
+        ("ultraperformance", {
+            let mut values = mode(["series-s", "1440", "ultraperformance", most_frames, "high"]);
+            values.push(("DONNIE_DLSS_PRESET", "l"));
+            values
+        }),
     ]
 }
 
@@ -880,6 +896,14 @@ fn shown_value(item: &Item, value: &str, lang: Lang) -> String {
 /// module): virtual-key codes as the keyboard's.
 pub(crate) fn press(vk: u16) {
     keys().lock().unwrap_or_else(|e| e.into_inner()).push(vk);
+}
+
+/// What the F1 menu calls the value `var` had when the game started (the F3 panel's MORE: the
+/// mode, the frame rate cap), in the menu's language; `None` for a setting it does not list.
+/// (sixmoon 1.2.5, srmooon/sixmoon, GPL-3.0.)
+pub(super) fn started_as(var: &str) -> Option<String> {
+    let item = ITEMS.iter().find(|i| i.var == var)?;
+    Some(shown_value(item, &get(var), ui_lang()))
 }
 
 /// Whether F1 is open, and whether a controller toggle is still to be taken (none here: a
@@ -1308,6 +1332,10 @@ pub(super) struct Menu {
     bindings: Vec<(String, String)>,
     /// The full ray tracing's warning was said ([`T`]'s `rt_confirm`): the next press turns it on.
     rt_asked: bool,
+    /// What Custom held in the tabs a mode locks, kept when a mode was picked: back on Custom,
+    /// the player's own choices return (they all showed "default" before, a player's report
+    /// of 2026-12-04).
+    custom: Option<Vec<String>>,
 }
 
 impl Menu {
@@ -1321,7 +1349,7 @@ impl Menu {
         let values: Vec<String> = ITEMS.iter().map(|i| get(i.var)).collect();
         note_mnk(&values);
         let notice = start_notice();
-        Menu { started: values.clone(), at_start: values.clone(), values, tab: 0, at: 0, note: String::new(), changed: true, painted: None, line_at: None, overlay: None, canvas: None, failed: false, hits: Vec::new(), pointer: None, cursor_painted: None, notice, notice_since: None, notice_painted: false, alert: None, alert_painted: false, asking: false, asking_preload: false, preload_again: false, preload_asked: false, asking_recommend: false, recommend_asked: false, pc: None, capturing: None, bindings: Vec::new(), rt_asked: false }
+        Menu { started: values.clone(), at_start: values.clone(), values, tab: 0, at: 0, note: String::new(), changed: true, painted: None, line_at: None, overlay: None, canvas: None, failed: false, hits: Vec::new(), pointer: None, cursor_painted: None, notice, notice_since: None, notice_painted: false, alert: None, alert_painted: false, asking: false, asking_preload: false, preload_again: false, preload_asked: false, asking_recommend: false, recommend_asked: false, pc: None, capturing: None, bindings: Vec::new(), rt_asked: false, custom: None }
     }
 
     fn open() -> bool {
@@ -1352,6 +1380,10 @@ impl Menu {
             self.note = T.rt_confirm.get(lang()).to_owned();
             return;
         }
+        // Leaving Custom for a mode: its choices are kept, for the way back.
+        if item.var == PRESET && self.values[i].is_empty() {
+            self.custom = Some(self.values.clone());
+        }
         self.values[i] = item.values[next as usize].0.to_owned();
         if live(item) {
             self.apply_live(i);
@@ -1371,7 +1403,18 @@ impl Menu {
 
     /// The settings of the mode picked ([`presets`]), into the menu's values.
     fn apply_mode(&mut self) {
-        let Some(mode) = mode_of(&self.values).map(str::to_owned) else { return };
+        let Some(mode) = mode_of(&self.values).map(str::to_owned) else {
+            // Back on Custom: the choices it held before the mode, in the tabs a mode locks. With
+            // none kept (the menu opened on a mode), the mode's values stay, as a start.
+            if let Some(custom) = self.custom.take() {
+                for (i, item) in ITEMS.iter().enumerate() {
+                    if item.var != PRESET && LOCKED_TABS.contains(&item.tab) {
+                        self.values[i] = custom[i].clone();
+                    }
+                }
+            }
+            return;
+        };
         let pc = self.pc.clone().unwrap_or_else(Pc::read);
         // Everything in the tabs a mode locks goes back to its default first: a light or speed
         // setting changed before (a lifted shadow, a slower relay) stayed under the lock, and the
@@ -2568,7 +2611,7 @@ mod tests {
 
     fn menu() -> Menu {
         let values: Vec<String> = ITEMS.iter().map(|_| String::new()).collect();
-        Menu { started: values.clone(), at_start: values.clone(), values, tab: 0, at: 0, note: String::new(), changed: false, painted: None, line_at: None, overlay: None, canvas: None, failed: false, hits: Vec::new(), pointer: None, cursor_painted: None, notice: Vec::new(), notice_since: None, notice_painted: false, alert: None, alert_painted: false, asking: false, asking_preload: false, preload_again: false, preload_asked: false, asking_recommend: false, recommend_asked: false, pc: None, capturing: None, bindings: Vec::new(), rt_asked: false }
+        Menu { started: values.clone(), at_start: values.clone(), values, tab: 0, at: 0, note: String::new(), changed: false, painted: None, line_at: None, overlay: None, canvas: None, failed: false, hits: Vec::new(), pointer: None, cursor_painted: None, notice: Vec::new(), notice_since: None, notice_painted: false, alert: None, alert_painted: false, asking: false, asking_preload: false, preload_again: false, preload_asked: false, asking_recommend: false, recommend_asked: false, pc: None, capturing: None, bindings: Vec::new(), rt_asked: false, custom: None }
     }
 
     #[test]
@@ -2670,20 +2713,32 @@ mod tests {
     #[test]
     fn modes_lock_the_picture_and_set_their_values() {
         let big = Pc { gpu: "NVIDIA GeForce RTX 5090".into(), ram_mb: 64 * 1024, vram_mb: 32 * 1024, ..Default::default() };
-        let [quality, balanced, performance] = presets(&big);
+        let [quality, high, balanced, medium, performance, ultra] = presets(&big);
+        assert_eq!(
+            [&quality, &high, &balanced, &medium, &performance, &ultra].map(|m| m.0),
+            ["quality", "high", "balanced", "medium", "performance", "ultraperformance"]
+        );
+        let modes = ITEMS.iter().find(|i| i.var == PRESET).expect("listed").values;
+        for m in [&quality, &high, &balanced, &medium, &performance, &ultra] {
+            assert!(modes.iter().any(|(id, _)| *id == m.0), "{} is in the Mode row", m.0);
+        }
         fn dlss(m: &(&'static str, Vec<(&'static str, &'static str)>)) -> Option<&'static str> {
             m.1.iter().find(|(k, _)| *k == "DONNIE_MENU_DLSS").map(|(_, v)| *v)
         }
         assert_eq!((dlss(&quality), dlss(&balanced), dlss(&performance)), (Some("dlaa"), Some("quality"), Some("performance")));
+        assert_eq!((dlss(&high), dlss(&medium), dlss(&ultra)), (Some("quality"), Some("balanced"), Some("ultraperformance")));
+        assert!(high.1.contains(&("DONNIE_MENU_RES", "1440")) && medium.1.contains(&("DONNIE_MENU_RES", "1080to1440")));
+        assert!(ultra.1.contains(&("DONNIE_MENU_CONSOLE", "series-s")) && ultra.1.contains(&("DONNIE_LEAN", "high")));
+        assert!(ultra.1.contains(&("DONNIE_DLSS_PRESET", "l")), "model L, made for Ultra performance");
         assert!(quality.1.contains(&("DONNIE_MENU_RES", "4k")) && quality.1.contains(&("DONNIE_MENU_CONSOLE", "series-x")));
         assert!(performance.1.contains(&("DONNIE_MENU_CONSOLE", "series-s")) && performance.1.contains(&("DONNIE_LEAN", "")));
         assert!(performance.1.contains(&("DONNIE_MENU_FRAMEGEN", "4")), "4x on an RTX 50: its 6x renders fewer frames");
         // The ends do not follow the PC: a small one gets the same Quality and Performance.
         let small = Pc { gpu: "NVIDIA GeForce RTX 3060".into(), ram_mb: 16 * 1024, vram_mb: 8 * 1024, ..Default::default() };
-        let [q2, _, p2] = presets(&small);
+        let [q2, _, _, _, p2, _] = presets(&small);
         assert_eq!((dlss(&q2), dlss(&p2)), (Some("dlaa"), Some("performance")));
         assert!(q2.1.contains(&("DONNIE_MENU_RES", "4k")) && p2.1.contains(&("DONNIE_MENU_FRAMEGEN", "2")));
-        for (_, values) in [&quality, &balanced, &performance] {
+        for (_, values) in [&quality, &high, &balanced, &medium, &performance, &ultra] {
             assert!(values.contains(&("DONNIE_BVH_BUILDER", "")), "ray tracing off in every mode");
             assert!(values.iter().all(|(k, _)| *k != "DONNIE_MNK" && *k != "DONNIE_FULLSCREEN"), "controls and the screen are the player's");
             for (k, _) in values {
@@ -2719,6 +2774,80 @@ mod tests {
         assert_eq!(menu.values[mnk], "1", "controls are the player's");
         assert_eq!(menu.values[dlss_at], "dlaa", "the mode's own value over the default");
         assert_eq!(shown_value(&ITEMS[relay], &menu.values[relay], Lang::En), "default");
+    }
+
+    /// Pictures of the F1 menu, one per tab, as the game shows them (the same painting, on the
+    /// CPU), over a plain dark ground in place of the game: `DONNIE_PRINTS=<folder>
+    /// cargo test -p donnie-gpu --lib -- --ignored menu_prints`. For the docs and the
+    /// comparisons with other ports; nothing of the game is in them.
+    #[test]
+    #[ignore = "writes pictures; run by hand"]
+    fn menu_prints() {
+        let Some(dir) = std::env::var_os("DONNIE_PRINTS").map(std::path::PathBuf::from) else { return };
+        std::fs::create_dir_all(&dir).unwrap();
+        let langs = [("pt-BR", "pt"), ("en-US", "en")];
+        for (locale, tag) in langs {
+            // SAFETY: this test runs by itself (ignored, run by hand).
+            unsafe { std::env::set_var(UI_LANG_VAR, locale) };
+            for (n, &tab) in F1_TABS.iter().enumerate() {
+                let mut menu = menu();
+                menu.values = ITEMS.iter().map(|i| i.values[0].0.to_owned()).collect();
+                menu.started = menu.values.clone(); // nothing changed: no "*"
+                menu.tab = tab;
+                menu.at = 1.min(rows_of(tab).len().saturating_sub(1));
+                let (w, h) = (1920u32, 1080u32);
+                let mut canvas = Canvas::new(w, h);
+                menu.paint(&mut canvas);
+                // the premultiplied picture over a dark ground, top to bottom a little lighter
+                let mut raw = Vec::with_capacity((w as usize * 3 + 1) * h as usize);
+                for (y, row) in canvas.pixels().chunks_exact(w as usize * 4).enumerate() {
+                    raw.push(0);
+                    let ground = [18 + (y * 30 / h as usize) as u32, 20 + (y * 22 / h as usize) as u32, 34 + (y * 40 / h as usize) as u32];
+                    for px in row.chunks_exact(4) {
+                        let inv = 255 - u32::from(px[3]);
+                        raw.extend((0..3).map(|k| (u32::from(px[k]) + ground[k] * inv / 255).min(255) as u8));
+                    }
+                }
+                let png = crate::screenshot::encode_png(w, h, &raw);
+                std::fs::write(dir.join(format!("donnie-f1-{tag}-{}.png", n + 1)), png).unwrap();
+            }
+        }
+        // SAFETY: as above.
+        unsafe { std::env::remove_var(UI_LANG_VAR) };
+    }
+
+    /// Custom, a mode, and Custom again: the player's choices come back, not the mode's values
+    /// and "default" everywhere (a player's report of 2026-12-04).
+    #[test]
+    fn custom_comes_back_after_a_mode() {
+        let mut menu = menu();
+        menu.values = ITEMS.iter().map(|i| i.values[0].0.to_owned()).collect();
+        menu.pc = Some(Pc { gpu: "NVIDIA GeForce RTX 4070".into(), ram_mb: 32 << 10, vram_mb: 12 << 10, ..Pc::default() });
+        let mode = ITEMS.iter().position(|i| i.var == PRESET).expect("listed");
+        let dlss = ITEMS.iter().position(|i| i.var == "DONNIE_MENU_DLSS").expect("listed");
+        let lift = ITEMS.iter().position(|i| i.var == "DONNIE_SHADOW_LIFT").expect("listed");
+        let relay = ITEMS.iter().position(|i| i.var == "DONNIE_RELAY").expect("listed");
+        menu.values[dlss] = "performance".to_owned();
+        menu.values[lift] = "0.12".to_owned();
+        menu.values[relay] = "1".to_owned();
+        let mine = menu.values.clone();
+        // through all the modes and around to Custom, as the arrows do
+        for _ in 0..ITEMS[mode].values.len() {
+            menu.change(mode, 1);
+        }
+        assert_eq!(menu.values[mode], "");
+        assert_eq!(menu.values, mine, "Custom as it was");
+        // and backwards, one mode away and back
+        menu.change(mode, -1);
+        assert_eq!(menu.values[mode], "ultraperformance");
+        menu.change(mode, 1);
+        assert_eq!(menu.values, mine);
+        // Opened on a mode (nothing kept): Custom starts from the mode's values.
+        menu.change(mode, 1);
+        menu.custom = None;
+        let quality = menu.values.clone();
+        menu.change(mode, -1);
+        assert_eq!(menu.values[dlss], quality[dlss]);
     }
 
     #[test]

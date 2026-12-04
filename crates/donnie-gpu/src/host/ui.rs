@@ -95,7 +95,7 @@ impl Canvas {
     }
 
     /// Blends `c` into pixel (x, y) with coverage `cov` (0..=255).
-    fn blend(&mut self, x: i32, y: i32, c: Rgba, cov: u32) {
+    pub(super) fn blend(&mut self, x: i32, y: i32, c: Rgba, cov: u32) {
         if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 || cov == 0 {
             return;
         }

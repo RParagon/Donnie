@@ -1,6 +1,11 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Seis modos no F1 (Imagem > Modo), como no Darner: Qualidade (4K e DLAA), Alto (1440p com DLSS Qualidade), Equilibrado (o que cabe no seu PC), Médio (1080p para 1440p com DLSS Equilibrado), Desempenho (Series S com DLSS Desempenho) e o novo Ultra desempenho, para placa fraca: Series S no menor tamanho, modelo L do DLSS e o máximo de economia de memória.
+- Modo: ao passar por um modo e voltar para Personalizado, as escolhas da pessoa voltam. Antes vinham os valores do modo e "padrão" em tudo.
+- F3 apertado de novo abre "mais informações", no nível do sixmoon e do Darner: FPS médio e 1% mais lentos dos últimos 2 minutos, o modo, o limite de fps, a placa, o processador, a placa usando a RAM do PC, os shaders sendo feitos e avisos (placa cheia, RAM quase cheia, outros programas pesando, engasgos de shaders). Mais um F3 fecha.
+- O cabeçalho do F3 tem o banner do Donnie bem leve ao fundo.
+- O rodapé do F1 mostra só "Donnie"; créditos e licença ficam no README (e no texto de ajuda de FECHAR).
 
 ## 0.1.9
 - Economizar memória automático, como no sixmoon 1.2.0: o Donnie escolhe pelo PC. Nada com 48 GB de RAM ou mais, Baixo com placa de vídeo de menos de 10 GB, Alto no resto. Antes, os modos Equilíbrio e Desempenho punham o Médio para todo PC com menos de 48 GB de RAM, e numa placa de 8 GB as cópias enchiam a memória de vídeo e a placa parava (report #32 do Launcher do Rafa: RTX 5060 8 GB no Desempenho). Vale também para quem já tinha o Médio gravado nesses modos. No modo Personalizado, a escolha da pessoa continua valendo (F1 > VELOCIDADE > Economizar memória: Automático, Desligado, Baixo, Médio ou Alto). O modo Qualidade continua sem economizar.

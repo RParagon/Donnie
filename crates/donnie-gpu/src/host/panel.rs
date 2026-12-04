@@ -59,6 +59,14 @@ pub(super) fn shown() -> &'static AtomicBool {
     SHOWN.get_or_init(|| AtomicBool::new(asked()))
 }
 
+/// Whether the panel shows MORE (F3 a second time): the average and the 1 % low, the mode,
+/// the card and the processor by name, the shaders being made and what is wrong with the
+/// memory, as sixmoon 1.2.5's panel has them. F3 a third time hides it.
+pub(super) fn more() -> &'static AtomicBool {
+    static MORE: AtomicBool = AtomicBool::new(false);
+    &MORE
+}
+
 /// F3 was pressed since the last call, with one of our windows in front.
 fn pressed() -> bool {
     static DOWN: AtomicBool = AtomicBool::new(false);
@@ -356,6 +364,18 @@ struct Readout {
     total: f64,
     commit_left: f64,
     cost: f64,
+    /// For MORE ([`more`]): the mode and the frame rate cap the game started with, as the F1
+    /// menu names them; the card's and the processor's names; the PC's memory the card holds
+    /// things in (GB); the average frame rate and the 1 % low of the last two minutes (0
+    /// before there are frames); the pipelines being made now.
+    mode: String,
+    fps_cap: String,
+    card: String,
+    cpu: String,
+    shared: f64,
+    avg: f64,
+    low: f64,
+    making: u64,
 }
 
 /// The numbers of a look. `c`: [`Counters`] per frame, `ms` a frame's time, `worst` the
@@ -365,7 +385,7 @@ fn readout(c: &[f64; COUNTERS], ms: f64, worst: f64, cost: f64, pc: Pc, output: 
     use crate::streamline::FramegenReading;
     let gb = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
     let (_, private) = process_memory();
-    let [budget, used, ..] = host.video_memory().unwrap_or_default();
+    let [budget, used, _, shared] = host.video_memory().unwrap_or_default();
     let idle = (c[1] / 1e3).min(ms);
     let dlss = crate::streamline::upscaled_lately();
     let (framegen, fsr) = match crate::streamline::framegen_reading() {
@@ -398,6 +418,173 @@ fn readout(c: &[f64; COUNTERS], ms: f64, worst: f64, cost: f64, pc: Pc, output: 
         total: gb(pc.total),
         commit_left: gb(pc.commit_left),
         cost,
+        mode: super::menu::started_as("DONNIE_PRESET").unwrap_or_default(),
+        fps_cap: super::menu::started_as("DONNIE_MENU_FPS").unwrap_or_default(),
+        card: card_name(),
+        cpu: cpu_name(),
+        shared: gb(shared),
+        // (From the panel's frame times: `Panel::frame`.)
+        avg: 0.0,
+        low: 0.0,
+        making: crate::pipeline::making(),
+    }
+}
+
+/// The frame times of the last [`TIMES_SPAN_MS`], for the average and the 1 % low.
+/// (sixmoon 1.2.5, srmooon/sixmoon, GPL-3.0.)
+#[derive(Default)]
+struct Times {
+    ms: std::collections::VecDeque<f32>,
+    sum: f64,
+}
+
+/// Two minutes, as the graphs.
+const TIMES_SPAN_MS: f64 = 120_000.0;
+
+impl Times {
+    fn push(&mut self, ms: f32) {
+        self.ms.push_back(ms);
+        self.sum += f64::from(ms);
+        while self.sum > TIMES_SPAN_MS && self.ms.len() > 1 {
+            self.sum -= f64::from(self.ms.pop_front().unwrap_or(0.0));
+        }
+    }
+
+    /// The average frame rate and the 1 % low (the 99th percentile frame time's rate).
+    fn rates(&self) -> (f64, f64) {
+        if self.ms.is_empty() || self.sum <= 0.0 {
+            return (0.0, 0.0);
+        }
+        let avg = self.ms.len() as f64 * 1e3 / self.sum;
+        let mut sorted: Vec<f32> = self.ms.iter().copied().collect();
+        sorted.sort_by(f32::total_cmp);
+        let at = ((sorted.len() as f64 * 0.99) as usize).min(sorted.len() - 1);
+        (avg, 1e3 / f64::from(sorted[at]).max(0.001))
+    }
+}
+
+/// The processor's name, short (read once): "AMD Ryzen 7 9800X3D 8-Core Processor" is
+/// "Ryzen 7 9800X3D", "Intel(R) Core(TM) i7-14700K" is "Core i7-14700K".
+fn cpu_name() -> String {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| short_cpu(&super::menu::cpu_name().unwrap_or_default())).clone()
+}
+
+fn short_cpu(name: &str) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for word in name.split_whitespace() {
+        let w = word.replace("(R)", "").replace("(TM)", "").replace("(tm)", "");
+        let lower = w.to_ascii_lowercase();
+        // What follows is the graphics or the clock ("with Radeon Graphics", "@ 2.90GHz").
+        if lower == "with" || lower.starts_with('@') {
+            break;
+        }
+        if w.is_empty() || ["amd", "intel", "processor", "cpu"].contains(&lower.as_str()) || lower.ends_with("-core") {
+            continue;
+        }
+        words.push(w);
+    }
+    words.join(" ")
+}
+
+/// The card's name and all its memory (read once): "RTX 3080 · 10 GB".
+fn card_name() -> String {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| {
+        let (name, vram) = donnie_shader::emit::host::hardware_adapter().map(|(_, name, vram)| (name, vram)).unwrap_or_default();
+        short_card(&name, vram)
+    })
+    .clone()
+}
+
+fn short_card(name: &str, vram: u64) -> String {
+    let name = name.trim();
+    let name = name.strip_prefix("NVIDIA ").unwrap_or(name);
+    let name = name.strip_prefix("GeForce ").unwrap_or(name);
+    let gb = (vram as f64 / (1u64 << 30) as f64).round();
+    if name.is_empty() || gb < 1.0 { name.to_owned() } else { format!("{name} · {gb:.0} GB") }
+}
+
+/// The brand's banner (docs/marca/donnie-header.jpg, the README's head) as the repository
+/// keeps it: a JPEG, decoded once by Windows (WIC) and cut to the panel's head.
+const BANNER_JPG: &[u8] = include_bytes!("../../../../docs/marca/donnie-header.jpg");
+/// The cut: [`BANNER_SIZE`] pixels, cover and centred, so the art keeps its proportions.
+const BANNER_SIZE: (u32, u32) = (600, 122);
+
+/// The banner's pixels, 8-bit BGRA rows of [`BANNER_SIZE`]; empty when Windows could not
+/// decode it (the panel then simply goes without).
+fn banner() -> &'static [u8] {
+    static PIXELS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    PIXELS.get_or_init(|| decode_banner(BANNER_JPG, BANNER_SIZE).unwrap_or_default())
+}
+
+/// `jpg` scaled to cover `(w, h)` and cut in the middle, as BGRA rows.
+fn decode_banner(jpg: &[u8], (w, h): (u32, u32)) -> windows::core::Result<Vec<u8>> {
+    use windows::Win32::Graphics::Imaging::{
+        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICImagingFactory, IWICPalette,
+        WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
+        WICDecodeMetadataCacheOnDemand, WICRect,
+    };
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+    // SAFETY: COM calls on this thread; `jpg` is 'static, so the stream's memory outlives it.
+    unsafe {
+        // Already initialised another way is fine too.
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let factory: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let stream = factory.CreateStream()?;
+        stream.InitializeFromMemory(jpg)?;
+        let decoder = factory.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
+        let frame = decoder.GetFrame(0)?;
+        let (mut iw, mut ih) = (0, 0);
+        frame.GetSize(&mut iw, &mut ih)?;
+        if iw == 0 || ih == 0 {
+            return Ok(Vec::new());
+        }
+        let scale = (w as f64 / iw as f64).max(h as f64 / ih as f64);
+        let (sw, sh) = (((iw as f64 * scale).round() as u32).max(w), ((ih as f64 * scale).round() as u32).max(h));
+        let scaler = factory.CreateBitmapScaler()?;
+        scaler.Initialize(&frame, sw, sh, WICBitmapInterpolationModeFant)?;
+        let bgra = factory.CreateFormatConverter()?;
+        bgra.Initialize(
+            &scaler,
+            &GUID_WICPixelFormat32bppBGRA,
+            WICBitmapDitherTypeNone,
+            None::<&IWICPalette>,
+            0.0,
+            WICBitmapPaletteTypeCustom,
+        )?;
+        let cut = WICRect { X: ((sw - w) / 2) as i32, Y: ((sh - h) / 2) as i32, Width: w as i32, Height: h as i32 };
+        let mut pixels = vec![0u8; (w * h * 4) as usize];
+        bgra.CopyPixels(&cut, w * 4, &mut pixels)?;
+        Ok(pixels)
+    }
+}
+
+/// The banner over the box `(x, y, w, h)`, faint: `left` of opacity on the left edge up to
+/// `right` on the right one (out of 255), so the frame rate on the left stays clear.
+fn paint_banner(c: &mut Canvas, (x, y, w, h): (i32, i32, i32, i32), left: u32, right: u32) {
+    let (bw, bh) = BANNER_SIZE;
+    let banner = banner();
+    if w <= 0 || h <= 0 || banner.len() < (bw * bh * 4) as usize {
+        return;
+    }
+    for yy in 0..h {
+        let sy = (yy as f32 + 0.5) * bh as f32 / h as f32 - 0.5;
+        let (y0, fy) = (sy.floor().clamp(0.0, (bh - 1) as f32) as u32, sy - sy.floor());
+        let y1 = (y0 + 1).min(bh - 1);
+        for xx in 0..w {
+            let sx = (xx as f32 + 0.5) * bw as f32 / w as f32 - 0.5;
+            let (x0, fx) = (sx.floor().clamp(0.0, (bw - 1) as f32) as u32, sx - sx.floor());
+            let x1 = (x0 + 1).min(bw - 1);
+            let at = |px: u32, py: u32, k: usize| f32::from(banner[((py * bw + px) * 4) as usize + k]);
+            let ch = |k: usize| {
+                let top = at(x0, y0, k) * (1.0 - fx) + at(x1, y0, k) * fx;
+                let bottom = at(x0, y1, k) * (1.0 - fx) + at(x1, y1, k) * fx;
+                (top * (1.0 - fy) + bottom * fy).round().clamp(0.0, 255.0) as u8
+            };
+            let cov = left + (right - left) * xx as u32 / w.max(1) as u32;
+            c.blend(x + xx, y + yy, Rgba(ch(2), ch(1), ch(0), 255), cov);
+        }
     }
 }
 
@@ -410,10 +597,10 @@ fn tr(pt: &'static str, en: &'static str, es: &'static str) -> &'static str {
 /// fonts on a see-through dark box with a pink edge, the numbers in two columns and the
 /// last two minutes as coloured graphs (`history`: FPS/60, the game's CPU, its memory of the
 /// PC's, the card's memory of its budget).
-fn paint(r: &Readout, history: &[Vec<f32>], height: u32) -> Canvas {
+fn paint(r: &Readout, history: &[Vec<f32>], height: u32, more: bool) -> Canvas {
     let k = height.max(720) as f32 / 1080.0;
     let s = |v: f32| (v * k).round() as i32;
-    let (w, h) = (s(600.0), s(400.0));
+    let (w, h) = (s(600.0), s(if more { 584.0 } else { 400.0 }));
     let mut c = Canvas::new(w as u32, h as u32);
     // The Donnie's colours (the brand's pink, orange and teal on its night blue).
     const BACK: Rgba = Rgba(14, 11, 42, 226);
@@ -431,6 +618,9 @@ fn paint(r: &Readout, history: &[Vec<f32>], height: u32) -> Canvas {
     // The head on a lighter band, and the brand's stripe down the left: pink, then orange.
     c.rect(0, 0, w, s(122.0), BAND);
     let edge = s(6.0).max(3);
+    // The brand's banner, faint behind the head: lighter under the frame rate.
+    paint_banner(&mut c, (edge, 0, w - edge, s(122.0)), 26, 64);
+    c.rect(edge, 0, w - edge, s(122.0), Rgba(14, 11, 42, 70));
     c.rect(0, 0, edge, h / 2, PINK);
     c.rect(0, h / 2, edge, h - h / 2, ORANGE);
     c.rect(edge, s(122.0), w - edge, s(2.0).max(1), PINK);
@@ -438,7 +628,8 @@ fn paint(r: &Readout, history: &[Vec<f32>], height: u32) -> Canvas {
     // The head: the name, and the frame rate big in the colour of how it runs.
     let (nw, _) = c.text("DONNIE", left, s(14.0), Style { upper: true, ..style(Face::Heading, 20.0, PINK, Align::Left) });
     c.text(tr("Painel", "Panel", "Panel"), left + nw + s(8.0), s(14.0), Style { upper: true, ..style(Face::Heading, 20.0, ORANGE, Align::Left) });
-    c.text(tr("F3 fecha", "F3 closes", "F3 cierra"), right, s(16.0), style(Face::Light, 14.0, DIM, Align::Right));
+    let next = if more { tr("F3 fecha", "F3 closes", "F3 cierra") } else { tr("F3: mais informações", "F3: more", "F3: más información") };
+    c.text(next, right, s(16.0), style(Face::Light, 14.0, DIM, Align::Right));
     let rate = match r.fps {
         f if f >= 55.0 => CYAN,
         f if f >= 28.0 => WHITE,
@@ -522,6 +713,52 @@ fn paint(r: &Readout, history: &[Vec<f32>], height: u32) -> Canvas {
                 let tall = (value.clamp(0.0, 1.0) * gh as f32).round() as i32;
                 c.rect(gx + x, top + gh - tall, 1, tall, *colour);
             }
+        }
+    }
+    if more {
+        let graphs_end = y2 + 4 * (s(16.0) + s(7.0));
+        let mut y = y1.max(graphs_end) + s(8.0);
+        c.hline(left, y - s(6.0), right - left, LINE);
+        c.text(tr("Mais informações", "More", "Más información"), left, y, Style { upper: true, ..style(Face::Heading, 16.0, ORANGE, Align::Left) });
+        y += s(26.0);
+        let (mut ya, mut yb) = (y, y);
+        let or_dash = |v: &str| if v.is_empty() { "-".to_owned() } else { v.to_owned() };
+        let (avg, low) = if r.avg > 0.0 {
+            (format!("{:.1}", r.avg), format!("{:.1}", r.low))
+        } else {
+            ("-".to_owned(), "-".to_owned())
+        };
+        section(&mut c, left, &mut ya, tr("Desempenho (2 min)", "Performance (2 min)", "Rendimiento (2 min)"), &[
+            (tr("FPS médio", "Average FPS", "FPS medio"), avg, WHITE),
+            (tr("1% mais lentos", "1% low", "1% más lentos"), low, if r.avg > 0.0 && r.low < 20.0 { ORANGE } else { WHITE }),
+            (tr("Modo", "Mode", "Modo"), or_dash(&r.mode), CYAN),
+            (tr("Limite de fps", "Frame rate cap", "Límite de fps"), or_dash(&r.fps_cap), WHITE),
+        ]);
+        // The card's memory past what Windows lets it have: the rest went to the PC's RAM.
+        let over = if r.vram_budget > 0.0 && r.vram > r.vram_budget + 0.05 { r.vram - r.vram_budget } else { 0.0 };
+        section(&mut c, x2, &mut yb, tr("Este PC", "This PC", "Este PC"), &[
+            (tr("Placa", "Card", "Tarjeta"), or_dash(&r.card), WHITE),
+            (tr("Processador", "Processor", "Procesador"), or_dash(&r.cpu), WHITE),
+            (tr("Placa na RAM do PC", "Card in the PC's RAM", "Tarjeta en la RAM"), format!("{:.1} GB", r.shared), if over > 0.0 { RED } else { WHITE }),
+            (tr("Shaders sendo feitos", "Shaders being made", "Shaders en preparación"), format!("{}", r.making), if r.making > 0 { ORANGE } else { WHITE }),
+        ]);
+        // What is wrong, in red: a player's screenshot says it.
+        let mut warn_y = ya.max(yb);
+        let mut warn = |c: &mut Canvas, text: String| {
+            c.text(&text, left, warn_y, style(Face::Body, 14.0, RED, Align::Left));
+            warn_y += s(19.0);
+        };
+        if over > 0.0 {
+            warn(&mut c, format!("{} {:.1} GB {}", tr("Placa cheia:", "Card full:", "Tarjeta llena:"), over, tr("foram para a RAM", "went to the RAM", "fueron a la RAM")));
+        }
+        if r.total > 0.0 && (r.free < 1.5 || r.commit_left < 2.0) {
+            warn(&mut c, tr("RAM quase cheia: o Windows usa o disco", "RAM almost full: Windows uses the disk", "RAM casi llena: Windows usa el disco").to_owned());
+        }
+        if r.cpu_pc >= 95.0 && r.cpu_pc - r.cpu_game >= 15.0 {
+            warn(&mut c, format!("{} {:.0}% {}", tr("Outros programas:", "Other programs:", "Otros programas:"), r.cpu_pc - r.cpu_game, tr("do processador", "of the processor", "del procesador")));
+        }
+        if r.making > 0 {
+            warn(&mut c, tr("Engasgos: o jogo ainda está montando shaders (passa sozinho)", "Stutter: the game is still making shaders (it clears by itself)", "Tirones: el juego aún prepara shaders (pasa solo)").to_owned());
         }
     }
     let foot = h - s(24.0);
@@ -652,6 +889,10 @@ pub(super) struct Panel {
     history: Vec<Vec<f32>>,
     /// [`cpu_times`] at the last text, and when.
     cpu: Option<((u64, u64, u64), Instant)>,
+    /// The frame times of the last two minutes, for MORE's average and 1 % low.
+    times: Times,
+    /// Whether the picture on the card is MORE's (the box's size changes with it).
+    painted_more: bool,
 }
 
 impl Panel {
@@ -671,6 +912,8 @@ impl Panel {
             output: (0, 0),
             history: vec![Vec::new(); GRAPHS as usize],
             cpu: None,
+            times: Times::default(),
+            painted_more: false,
         }
     }
 
@@ -696,6 +939,19 @@ impl Panel {
         Pc { cpu_game, cpu_pc, free, total, commit_left }
     }
 
+    /// F3: shown, then MORE, then hidden.
+    fn f3(&mut self) {
+        if !shown().load(Ordering::Relaxed) {
+            more().store(false, Ordering::Relaxed);
+            shown().store(true, Ordering::Relaxed);
+        } else if !more().swap(true, Ordering::Relaxed) {
+            self.changed = true;
+        } else {
+            more().store(false, Ordering::Relaxed);
+            shown().store(false, Ordering::Relaxed);
+        }
+    }
+
     /// A frame was presented; `line`: the counters go back to 0 right behind
     /// this call. (Not shown it asks for the key's state and no more.)
     pub(super) fn frame(&mut self, line: bool) {
@@ -704,7 +960,7 @@ impl Panel {
             crate::resource::ask_flush(kind);
         }
         if pressed() {
-            shown().fetch_xor(true, Ordering::Relaxed);
+            self.f3();
         }
         if !shown().load(Ordering::Relaxed) {
             self.frames = 0;
@@ -715,6 +971,10 @@ impl Panel {
             // (Shown from here on.)
             (self.since, self.last, self.worst, self.before) = (now, now, 0.0, Counters::now());
             self.frames = 0;
+            self.times = Times::default();
+        }
+        if self.frames > 0 || now != self.last {
+            self.times.push(((now - self.last).as_secs_f64() * 1e3) as f32);
         }
         self.frames += 1;
         self.worst = self.worst.max((now - self.last).as_secs_f64() * 1e3);
@@ -731,7 +991,9 @@ impl Panel {
         let cost = self.cost.as_secs_f64() * 1e6 / frames;
         let ms = elapsed.as_secs_f64() * 1e3 / frames;
         let pc = self.sample(1e3 / ms.max(0.001), host);
-        self.readout = Some(readout(&c, ms, self.worst, cost, pc, self.output, host));
+        let mut r = readout(&c, ms, self.worst, cost, pc, self.output, host);
+        (r.avg, r.low) = self.times.rates();
+        self.readout = Some(r);
         self.changed = true;
         (self.since, self.frames, self.worst) = (now, 0, 0.0);
         self.cost = now.elapsed();
@@ -756,7 +1018,10 @@ impl Panel {
         // Not the title's: the frame recorder leaves it out.
         #[cfg(feature = "diagnostics")]
         let _ours = crate::replay::record::unrecorded();
-        let canvas = std::mem::take(&mut self.changed).then(|| paint(readout, &self.history, height));
+        let more = more().load(Ordering::Relaxed);
+        let changed = std::mem::take(&mut self.changed) || more != self.painted_more;
+        self.painted_more = more;
+        let canvas = changed.then(|| paint(readout, &self.history, height, more));
         if let Some(canvas) = &canvas
             && self.overlay.as_ref().is_none_or(|o| !o.fits(format, canvas.w, canvas.h))
         {
@@ -1137,6 +1402,95 @@ impl Notice {
 mod tests {
     use super::*;
 
+    /// A picture of the F3 panel as the game paints it, with numbers of an example run (an RTX
+    /// card with DLSS and 2x frame generation) and made-up two-minute graphs, over a plain dark
+    /// ground: `DONNIE_PRINTS=<folder> cargo test -p donnie-gpu --lib -- --ignored panel_print`.
+    #[test]
+    fn f3_shows_then_more_then_hides() {
+        // (The key itself is the window's; what each press does is this.)
+        let mut panel = Panel::new();
+        shown().store(false, Ordering::Relaxed);
+        more().store(false, Ordering::Relaxed);
+        panel.f3();
+        assert!(shown().load(Ordering::Relaxed) && !more().load(Ordering::Relaxed));
+        panel.f3();
+        assert!(shown().load(Ordering::Relaxed) && more().load(Ordering::Relaxed));
+        panel.f3();
+        assert!(!shown().load(Ordering::Relaxed) && !more().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn the_average_and_the_1_percent_low_are_of_the_last_two_minutes() {
+        let mut t = Times::default();
+        assert_eq!(t.rates(), (0.0, 0.0));
+        // 99 frames of 20 ms and one of 100 ms: 2 s for 100 frames, the slowest 1 % at 10 fps.
+        for _ in 0..99 {
+            t.push(20.0);
+        }
+        t.push(100.0);
+        let (avg, low) = t.rates();
+        assert!((avg - 1e3 * 100.0 / 2080.0).abs() < 1e-6, "{avg}");
+        assert!((low - 10.0).abs() < 1e-6, "{low}");
+        for _ in 0..4000 {
+            t.push(40.0);
+        }
+        assert_eq!(t.rates(), (25.0, 25.0));
+    }
+
+    #[test]
+    fn the_brand_banner_decodes_to_the_head_s_size() {
+        let (w, h) = BANNER_SIZE;
+        let pixels = banner();
+        assert_eq!(pixels.len(), (w * h * 4) as usize, "WIC decodes docs/marca/donnie-header.jpg");
+        // A real picture, not a blank: the art has colour in it.
+        assert!(pixels.chunks(4).any(|p| p[0] != p[1] || p[1] != p[2]));
+    }
+
+    #[test]
+    fn a_card_and_a_processor_are_named_short() {
+        assert_eq!(short_card("NVIDIA GeForce RTX 3080", 10240 << 20), "RTX 3080 · 10 GB");
+        assert_eq!(short_card("", 0), "");
+        assert_eq!(short_cpu("AMD Ryzen 7 9800X3D 8-Core Processor"), "Ryzen 7 9800X3D");
+        assert_eq!(short_cpu("Intel(R) Core(TM) i5-9400F CPU @ 2.90GHz"), "Core i5-9400F");
+    }
+
+    #[test]
+    #[ignore = "writes a picture; run by hand"]
+    fn panel_print() {
+        let Some(dir) = std::env::var_os("DONNIE_PRINTS").map(std::path::PathBuf::from) else { return };
+        std::fs::create_dir_all(&dir).unwrap();
+        let r = Readout {
+            fps: 41.6, ms: 24.0, worst: 61.0, series_s: false, scene: Some([1708, 960]), output: [2560, 1440],
+            dlss: Some(("Quality".to_owned(), Some('K'))), framegen: 2, fsr: false, rays: false,
+            gpu_busy: 19.2, gpu_wait: 3.1, draws: 4120.0, dropped: 0.0, ram: 16.8, vram: 9.4, vram_budget: 11.2,
+            cpu_game: 38.0, cpu_pc: 46.0, free: 9.6, total: 32.0, commit_left: 21.3, cost: 180.0,
+            mode: "Personalizado".to_owned(), fps_cap: "Sem limite".to_owned(),
+            card: short_card("NVIDIA GeForce RTX 4070", 12282 << 20), cpu: short_cpu("AMD Ryzen 7 5800X3D 8-Core Processor"),
+            shared: 0.4, avg: 40.8, low: 27.3, making: 0,
+        };
+        let wave = |base: f32, swing: f32, k: f32| (0..240).map(|i| base + swing * (i as f32 * k).sin()).collect::<Vec<f32>>();
+        let history = [wave(0.68, 0.08, 0.11), wave(0.40, 0.06, 0.07), wave(0.52, 0.01, 0.02), wave(0.84, 0.02, 0.05)];
+        for (locale, tag) in [("pt-BR", "pt"), ("en-US", "en")] {
+            // SAFETY: this test runs by itself (ignored, run by hand).
+            unsafe { std::env::set_var(super::super::menu::UI_LANG_VAR, locale) };
+            for (more, name) in [(false, "f3"), (true, "f3-mais")] {
+            let c = paint(&r, &history, 1080, more);
+            let (w, h) = (c.w, c.h);
+            let mut raw = Vec::with_capacity((w as usize * 3 + 1) * h as usize);
+            for row in c.pixels().chunks_exact(w as usize * 4) {
+                raw.push(0);
+                for px in row.chunks_exact(4) {
+                    let inv = 255 - u32::from(px[3]);
+                    raw.extend([40u32, 44, 60].iter().enumerate().map(|(k, g)| (u32::from(px[k]) + g * inv / 255).min(255) as u8));
+                }
+            }
+            std::fs::write(dir.join(format!("donnie-{name}-{tag}.png")), crate::screenshot::encode_png(w, h, &raw)).unwrap();
+            }
+        }
+        // SAFETY: as above.
+        unsafe { std::env::remove_var(super::super::menu::UI_LANG_VAR) };
+    }
+
     /// Every character the lines use has its own picture, and no two look
     /// alike.
     #[test]
@@ -1295,13 +1649,17 @@ mod tests {
             fps: 26.4, ms: 37.9, worst: 82.0, series_s: false, scene: Some([1706, 960]), output: [2560, 1440],
             dlss: Some(("quality".to_owned(), Some('K'))), framegen: 4, fsr: false, rays: false, gpu_busy: 4.1,
             gpu_wait: 0.6, draws: 6749.0, dropped: 201.0, ram: 28.6, vram: 15.4, vram_budget: 30.2, cpu_game: 48.0,
-            cpu_pc: 51.0, free: 30.1, total: 63.6, commit_left: 41.2, cost: 52.0,
+            cpu_pc: 51.0, free: 30.1, total: 63.6, commit_left: 41.2, cost: 52.0, ..Readout::default()
         };
         let history: Vec<Vec<f32>> = (0..GRAPHS)
             .map(|g| (0..HISTORY).map(|i| (0.3 + 0.25 * ((i as f32 / 17.0 + g as f32).sin() + 1.0) / 2.0).min(1.0)).collect())
             .collect();
-        let canvas = paint(&r, &history, 1440);
+        let canvas = paint(&r, &history, 1440, false);
         assert!(canvas.w > 600 && canvas.h > 400, "{}x{}", canvas.w, canvas.h);
+        // MORE is taller, with the same width.
+        let more = paint(&r, &history, 1440, true);
+        assert_eq!(more.w, canvas.w);
+        assert!(more.h > canvas.h, "{} over {}", more.h, canvas.h);
         assert!(canvas.pixels().chunks(4).filter(|p| p[3] != 0).count() > (canvas.w * canvas.h / 2) as usize);
         if let Some(path) = std::env::var_os("DONNIE_PANEL_PICTURE") {
             std::fs::write(&path, canvas.pixels()).expect("written");
