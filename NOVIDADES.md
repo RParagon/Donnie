@@ -1,6 +1,7 @@
 # Novidades do Donnie
 
 ## Próxima versão
+- Queda "a host command list did not close": quando a placa recusa um comando, o Donnie já tentava jogar fora só aquele pedaço e seguir o jogo, mas o Windows recusava reaproveitar a mesma memória de comandos, e o jogo fechava do mesmo jeito (reports #34, #35 e #36 do Launcher do Rafa, RTX 3070 e RTX 5060). Agora, se isso acontecer, ele usa uma memória de comandos nova e o jogo continua; no pior caso falta algo num quadro.
 
 ## 0.1.9
 - Economizar memória automático, como no sixmoon 1.2.0: o Donnie escolhe pelo PC. Nada com 48 GB de RAM ou mais, Baixo com placa de vídeo de menos de 10 GB, Alto no resto. Antes, os modos Equilíbrio e Desempenho punham o Médio para todo PC com menos de 48 GB de RAM, e numa placa de 8 GB as cópias enchiam a memória de vídeo e a placa parava (report #32 do Launcher do Rafa: RTX 5060 8 GB no Desempenho). Vale também para quem já tinha o Médio gravado nesses modos. No modo Personalizado, a escolha da pessoa continua valendo (F1 > VELOCIDADE > Economizar memória: Automático, Desligado, Baixo, Médio ou Alto). O modo Qualidade continua sem economizar.
