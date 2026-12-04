@@ -32,3 +32,14 @@ Um caso visto em 03/12 (Discord): com "Teclado e mouse" ligado, o clique esquerd
 
 ## Controle de PlayStation no Donnie AMD
 O Donnie AMD (base jaxe) não lê o DualSense/DualShock direto: só XInput. O Donnie NVIDIA lê pelo `crates/donnie-hle/src/modules/gameinput/playstation.rs` (HID, USB e Bluetooth, com vibração; do VIscosity, GPL-3.0). Report #27 (03/12): DualSense funcionando só no Leila. Proposta: trazer o `playstation.rs` para `amd/crates/donnie-hle/src/modules/gameinput*` (conferir a estrutura do gameinput do jaxe), com XInput tendo prioridade como no NVIDIA.
+
+## Do WelcomeToVice (fork do VIctory, GPL-3.0; estudo de 04/12)
+O WelcomeToVice (github.com/oliedevofc/WelcomeToVice, v0.4.0) tem 229 ajustes que o Donnie não tem, quase todos de diagnóstico. Os ganhos de desempenho dele (listas em várias threads, texturas da água devolvidas, mostrar a textura só depois de enviada) o Donnie já tem. Nada aumenta o FPS. Para estudar, um por versão e desligado até os números mostrarem:
+1. **Sombra nos cantos** (`VICTORY_AMBIENT_DEPTH`, `crates/victory-gpu/src/ambient.rs`; de TaynanGT 292adb5a8 em Fayberr/Victory-United, via ProjectLeonida/mandy c69d4284): a luz substituta lê a profundidade de verdade em vez do plano de stencil (sem isso, todo ponto fica a 1.000 m e não há sombra nas dobras). O `donnie-gpu/src/ambient.rs` não tem; o Donnie usa a luz substituta ligada (`DONNIE_AMBIENT=0.8`). Proposta: `DONNIE_AMBIENT_DEPTH`, desligado, testar em alguns PCs.
+2. **Luz por voxels** (`VICTORY_VOXEL_LIGHT`, `voxlight.rs`): responde os raios que o jogo não acha com uma grade de voxels montada do que a tela mostra (seis grades de 128³ em volta do olho). ~0,4 ms da placa pelo README deles, mas guarda a grade na memória de vídeo: medir em placas de 8 GB antes. Só como opção desligada.
+3. **Tetos de RAM**: `VICTORY_STREAM_POOL_MB` (o pool de streaming do jogo) e `VICTORY_WINDOW_BUDGET_MB` (cópias soltas de janelas da memória do jogo, só nas faixas de RAM alta). Sem medição deles; medir no Donnie antes de propor.
+
+Não trazer: `VICTORY_RT_CORES` (ray tracing completo pelos núcleos RT: tira FPS, 31 → 29 numa RTX 5070) e `VICTORY_HELD_NEUTRAL` (o Donnie já tem as texturas borradas em vez de pretas, `DONNIE_PRESSURE_LEVELS`). O teleporte do menu F1 deles foi para o LDR Menu (lugares prontos).
+
+## Medir as quedas igual em todos os ports (launcher; análise de 04/12)
+O "caiu" do Donnie AMD subiu de 3,4% (0.1.1) para 19,1% (0.1.6) porque a 0.1.6 passou a escrever o relatório da queda no log da partida (commit 8174411, do Darner). Nos mesmos 60 PCs as partidas de 10 min subiram (26,7% → 32,4%): era medição. O jaxe/VIctory AMD grava as quedas só no `crashes.log`, que o launcher não lê. Antes de comparar o Donnie AMD com o VIctory AMD pelo "caiu": auditar onde cada port grava a queda e fazer o launcher ler todos igual (só medição, numa versão do launcher sem mudança de port).
