@@ -1,7 +1,15 @@
 # Novidades do Donnie
 
 ## Próxima versão
-- Seis modos no F1 (Imagem > Modo), como no Darner: Qualidade (4K e DLAA), Alto (1440p com DLSS Qualidade), Equilibrado (o que cabe no seu PC), Médio (1080p para 1440p com DLSS Equilibrado), Desempenho (Series S com DLSS Desempenho) e o novo Ultra desempenho, para placa fraca: Series S no menor tamanho, modelo L do DLSS e o máximo de economia de memória.
+
+## 0.2.0
+- Mais estável, pelos números do painel do Launcher do Rafa (os mesmos PCs jogando as duas versões): a 0.1.9 caía em 23% das partidas, contra 11% na 0.1.8, e a partida média caiu de 8,3 para 4,4 minutos. Três correções:
+  - Economizar memória automático em placa de 10 GB ou mais volta ao Médio, como até a 0.1.8 (a 0.1.9 punha o Alto, que deixa cópias e texturas ocuparem até 88% da placa e trouxe de volta as quedas por falta de memória). Placa de menos de 10 GB continua no Baixo. O Alto segue em F1 > VELOCIDADE para quem quiser.
+  - Janelas de memória que crescem só quando precisam (do sixmoon 1.2.0): no teste do sixmoon, 1,7 GB a menos na placa de vídeo, com o mesmo FPS e a mesma imagem. Ajuda principalmente as placas de 8 GB.
+  - Um shader que a placa recusa por falta de memória é feito de novo um pouco depois, em vez de ficar recusado até fechar o jogo (do sixmoon 1.2.4). Antes, um teclado de porta ou um efeito podia sumir pelo resto da partida.
+- O modo Qualidade agora é 1440p com DLAA (sem upscale). Ele era 4K com DLAA, uma cena que não cabe nos limites de memória do próprio jogo, que parava sozinho (41 paradas em 18 PCs). A saída 4K continua no Personalizado.
+- Seis modos no F1 (Imagem > Modo), como no Darner: Qualidade, Alto (1440p com DLSS Qualidade), Equilibrado (o que cabe no seu PC), Médio (1080p para 1440p com DLSS Equilibrado), Desempenho e o novo Leve, para placa fraca ou de 6 a 8 GB: Series S, DLSS Desempenho, sem geração de quadros (ela ocupa 1,5 a 2 GB da placa) e economia de memória Baixa. Pelo painel, o DLSS Ultra desempenho não dá mais FPS que o Desempenho (11,1 contra 12,1 numa RTX 3060), então o Leve economiza memória em vez de baixar mais a imagem.
+- Donnie AMD: o upscaler Automático usa o FSR 3 nas RX 6000 (o FSR 4 continua nas RX 7000 e 9000). Nas RX 6000 o FSR 4 é a versão INT8 da AMD, mais lenta ali: uma RX 6600 fazia 8,1 fps com o FSR 4 e 11 a 13 com o FSR 3. Quem quiser o FSR 4 ainda escolhe ele.
 - Modo: ao passar por um modo e voltar para Personalizado, as escolhas da pessoa voltam. Antes vinham os valores do modo e "padrão" em tudo.
 - F3 apertado de novo abre "mais informações", no nível do sixmoon e do Darner: FPS médio e 1% mais lentos dos últimos 2 minutos, o modo, o limite de fps, a placa, o processador, a placa usando a RAM do PC, os shaders sendo feitos e avisos (placa cheia, RAM quase cheia, outros programas pesando, engasgos de shaders). Mais um F3 fecha.
 - O cabeçalho do F3 tem o banner do Donnie bem leve ao fundo.

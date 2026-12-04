@@ -301,8 +301,8 @@ const fn same(s: &'static str) -> L3 {
 #[rustfmt::skip]
 const ITEMS: &[Item] = &[
     // ---- Imagem ----
-    Item { var: PRESET, tab: 0, label: L3("Modo", "Mode", "Modo"), values: &[("", L3("Personalizado", "Custom", "Personalizado")), ("quality", L3("Qualidade (máximo)", "Quality (most)", "Calidad (máximo)")), ("high", L3("Alto", "High", "Alto")), ("balanced", L3("Equilibrado (seu PC)", "Balanced (your PC)", "Equilibrado (tu PC)")), ("medium", L3("Médio", "Medium", "Medio")), ("performance", L3("Desempenho", "Performance", "Rendimiento")), ("ultraperformance", L3("Ultra desempenho", "Ultra performance", "Ultra rendimiento"))], live: false,
-        about: L3("Seis degraus, do mais bonito ao mais leve: Qualidade (4K e DLAA), Alto (1440p, DLSS Qualidade), Equilibrado (o que cabe no seu PC), Médio (1080p para 1440p, DLSS Equilibrado), Desempenho (Series S, DLSS Desempenho) e Ultra desempenho (Series S no menor tamanho, para placa fraca; imagem mais mole). Todos travam Imagem, Luz e Velocidade. Personalizado deixa mexer em tudo. Controles e Sistema ficam sempre livres.", "Six steps, from the best looking to the lightest: Quality (4K and DLAA), High (1440p, DLSS Quality), Balanced (what fits your PC), Medium (1080p to 1440p, DLSS Balanced), Performance (Series S, DLSS Performance) and Ultra performance (Series S at its smallest, for a weak card; softer picture). They all lock Picture, Light and Speed. Custom lets you change everything. Controls and System are always yours.", "Seis escalones, del más bonito al más ligero: Calidad (4K y DLAA), Alto (1440p, DLSS Calidad), Equilibrado (lo que cabe en tu PC), Medio (1080p a 1440p, DLSS Equilibrado), Rendimiento (Series S, DLSS Rendimiento) y Ultra rendimiento (Series S en su tamaño menor, para tarjeta débil; imagen más suave). Todos bloquean Imagen, Luz y Velocidad. Personalizado te deja cambiarlo todo. Controles y Sistema siempre quedan libres.") },
+    Item { var: PRESET, tab: 0, label: L3("Modo", "Mode", "Modo"), values: &[("", L3("Personalizado", "Custom", "Personalizado")), ("quality", L3("Qualidade (máximo)", "Quality (most)", "Calidad (máximo)")), ("high", L3("Alto", "High", "Alto")), ("balanced", L3("Equilibrado (seu PC)", "Balanced (your PC)", "Equilibrado (tu PC)")), ("medium", L3("Médio", "Medium", "Medio")), ("performance", L3("Desempenho", "Performance", "Rendimiento")), ("lite", L3("Leve (placa fraca)", "Lite (weak card)", "Ligero (tarjeta débil)"))], live: false,
+        about: L3("Seis degraus, do mais bonito ao mais leve: Qualidade (1440p sem upscale, DLAA), Alto (1440p, DLSS Qualidade), Equilibrado (o que cabe no seu PC), Médio (1080p para 1440p, DLSS Equilibrado), Desempenho (Series S, DLSS Desempenho) e Leve, para placa fraca ou de 6 a 8 GB (Series S, sem geração de quadros, que ocupa 1,5 a 2 GB da placa, e economia de memória). Todos travam Imagem, Luz e Velocidade. Personalizado deixa mexer em tudo, inclusive a saída 4K. Controles e Sistema ficam sempre livres.", "Six steps, from the best looking to the lightest: Quality (1440p with no upscale, DLAA), High (1440p, DLSS Quality), Balanced (what fits your PC), Medium (1080p to 1440p, DLSS Balanced), Performance (Series S, DLSS Performance) and Lite, for a weak or 6 to 8 GB card (Series S, no frame generation, which takes 1.5 to 2 GB of the card, and memory saving). They all lock Picture, Light and Speed. Custom lets you change everything, the 4K output too. Controls and System are always yours.", "Seis escalones, del más bonito al más ligero: Calidad (1440p sin upscale, DLAA), Alto (1440p, DLSS Calidad), Equilibrado (lo que cabe en tu PC), Medio (1080p a 1440p, DLSS Equilibrado), Rendimiento (Series S, DLSS Rendimiento) y Ligero, para tarjeta débil o de 6 a 8 GB (Series S, sin generación de cuadros, que ocupa 1,5 a 2 GB de la tarjeta, y ahorro de memoria). Todos bloquean Imagen, Luz y Velocidad. Personalizado te deja cambiarlo todo, también la salida 4K. Controles y Sistema siempre quedan libres.") },
     Item { var: "DONNIE_MENU_DLSS", tab: 0, label: L3("DLSS", "DLSS", "DLSS"), values: &[("quality", L3("Qualidade", "Quality", "Calidad")), ("balanced", L3("Equilibrado", "Balanced", "Equilibrado")), ("performance", L3("Desempenho", "Performance", "Rendimiento")), ("ultraperformance", L3("Ultra desempenho", "Ultra performance", "Ultra rendimiento")), ("dlaa", L3("DLAA (nativo)", "DLAA (native)", "DLAA (nativo)")), ("off", OFF)], live: false,
         about: L3("O upscaler da NVIDIA (só placas RTX) no lugar do upscaler do jogo. Qualidade = melhor imagem; Desempenho = mais fps; Ultra desempenho = o mais leve, para placa fraca (imagem mais mole; use com o modelo L); DLAA = sem upscale, mais pesado; Desligado = o upscaler do próprio jogo.", "NVIDIA's upscaler (RTX cards only) in place of the game's. Quality = best picture; Performance = more fps; Ultra performance = the lightest, for a weak card (softer picture; use it with model L); DLAA = no upscale, heavier; Off = the game's own upscaler.", "El upscaler de NVIDIA en lugar del del juego. Calidad = mejor imagen; Rendimiento = más fps; DLAA = sin upscale, más pesado; Desactivado = el del propio juego.") },
     Item { var: "DONNIE_MENU_FRAMEGEN", tab: 0, label: L3("Geração de quadros", "Frame generation", "Generación de cuadros"), values: &[("0", OFF), ("2", same("2x")), ("3", same("3x")), ("4", same("4x")), ("5", same("5x")), ("6", L3("6x (máximo)", "6x (most)", "6x (máximo)")), ("7", L3("Dinâmico (RTX 50)", "Dynamic (RTX 50)", "Dinámico (RTX 50)"))], live: false,
@@ -511,11 +511,14 @@ const LOCKED_TABS: [usize; 3] = [0, 1, 2];
 /// The modes' settings (`DONNIE_PRESET`), six steps like Darner's (the owner's ask,
 /// 2026-12-04): Balanced is the recommended ones for `pc` ([`recommend`]); High and Medium
 /// the steps between it and the ends (High: the Series X at 1440 lines with DLSS Quality;
-/// Medium: 1080 lines grown to 1440 with DLSS Balanced); Ultra performance the step below
-/// Performance for a weak card (DLSS Ultra performance with its model L, the most memory
-/// saving). Quality and Performance are the two ends donnie has, whatever the PC
-/// (the player's choice, 2026-11-30): Quality the 3840x2160 output with DLAA, the Series X
-/// profile and no memory saving; Performance the Series S profile at 540 lines, memory saved
+/// Medium: 1080 lines grown to 1440 with DLSS Balanced); Lite the step below Performance for
+/// a weak or 6-8 GB card (no frame generation, which holds 1.5 to 2 GB of the card, and
+/// memory saving Low). Quality and Performance are the two ends donnie has, whatever the PC
+/// (the player's choice, 2026-11-30): Quality the 1440 output with DLAA (no upscale), the
+/// Series X profile and no memory saving. (Until 2026-12-04 it was the 3840x2160 output with
+/// DLAA: a full-size scene the title's budgets have no room for, which stopped it at its
+/// out-of-memory break, +0x2219650: 41 stops in 18 PCs, the Launcher do Rafa's panel,
+/// "tamanho_imagem". The 4K output stays in Custom.) Performance the Series S profile at 540 lines, memory saved
 /// and frame generation (4x on an RTX 50, 2x on the others, where FSR 3 makes it on cards
 /// without DLSS frame generation). Frame generation
 /// follows the card in all three: a factor it cannot make is refused. The title's own full
@@ -550,7 +553,7 @@ fn presets(pc: &Pc) -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
     let framegen = get("DONNIE_MENU_FRAMEGEN");
     [
         // (memory saving: Quality none, "0"; the others automatic, "": by the PC since 0.1.9)
-        ("quality", mode(["series-x", "4k", "dlaa", framegen, "0"])),
+        ("quality", mode(["series-x", "1440", "dlaa", framegen, "0"])),
         ("high", mode(["series-x", "1440", "quality", framegen, ""])),
         (
             "balanced",
@@ -561,14 +564,12 @@ fn presets(pc: &Pc) -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
         // 24.9 in the middle, and Ultra performance's 360 lines made the character flicker, as
         // the title's people do in scenes drawn that small.)
         ("performance", mode(["series-s", "1440", "performance", most_frames, ""])),
-        // (The Series S scene at 360 lines: the lightest donnie has, for a weak card; its people
-        // may flicker, so model L, the one NVIDIA made for Ultra performance, and the most
-        // memory saving.)
-        ("ultraperformance", {
-            let mut values = mode(["series-s", "1440", "ultraperformance", most_frames, "high"]);
-            values.push(("DONNIE_DLSS_PRESET", "l"));
-            values
-        }),
+        // (Not DLSS Ultra performance: from the panel, 14 days to 2026-12-04, it gave no more
+        // frames than Performance, 11.1 against 12.1 fps on an RTX 3060, and a lower 1 % low, so
+        // the title is not held back by the pixels it draws. What a weak card runs short of is
+        // its memory: frame generation holds 1.5 to 2 GB of it, and memory saving Low keeps the
+        // copies off it.)
+        ("lite", mode(["series-s", "1440", "performance", "0", "low"])),
     ]
 }
 
@@ -2716,7 +2717,7 @@ mod tests {
         let [quality, high, balanced, medium, performance, ultra] = presets(&big);
         assert_eq!(
             [&quality, &high, &balanced, &medium, &performance, &ultra].map(|m| m.0),
-            ["quality", "high", "balanced", "medium", "performance", "ultraperformance"]
+            ["quality", "high", "balanced", "medium", "performance", "lite"]
         );
         let modes = ITEMS.iter().find(|i| i.var == PRESET).expect("listed").values;
         for m in [&quality, &high, &balanced, &medium, &performance, &ultra] {
@@ -2726,18 +2727,20 @@ mod tests {
             m.1.iter().find(|(k, _)| *k == "DONNIE_MENU_DLSS").map(|(_, v)| *v)
         }
         assert_eq!((dlss(&quality), dlss(&balanced), dlss(&performance)), (Some("dlaa"), Some("quality"), Some("performance")));
-        assert_eq!((dlss(&high), dlss(&medium), dlss(&ultra)), (Some("quality"), Some("balanced"), Some("ultraperformance")));
+        assert_eq!((dlss(&high), dlss(&medium), dlss(&ultra)), (Some("quality"), Some("balanced"), Some("performance")));
         assert!(high.1.contains(&("DONNIE_MENU_RES", "1440")) && medium.1.contains(&("DONNIE_MENU_RES", "1080to1440")));
-        assert!(ultra.1.contains(&("DONNIE_MENU_CONSOLE", "series-s")) && ultra.1.contains(&("DONNIE_LEAN", "high")));
-        assert!(ultra.1.contains(&("DONNIE_DLSS_PRESET", "l")), "model L, made for Ultra performance");
-        assert!(quality.1.contains(&("DONNIE_MENU_RES", "4k")) && quality.1.contains(&("DONNIE_MENU_CONSOLE", "series-x")));
+        assert!(ultra.1.contains(&("DONNIE_MENU_CONSOLE", "series-s")) && ultra.1.contains(&("DONNIE_LEAN", "low")));
+        assert!(ultra.1.contains(&("DONNIE_MENU_FRAMEGEN", "0")), "Lite: no frame generation, 1.5 to 2 GB of the card");
+        // Quality never asks the 4K output: its full-size scene stops the title (+0x2219650).
+        assert!(presets(&big).iter().all(|(_, v)| !v.contains(&("DONNIE_MENU_RES", "4k"))));
+        assert!(quality.1.contains(&("DONNIE_MENU_RES", "1440")) && quality.1.contains(&("DONNIE_MENU_CONSOLE", "series-x")));
         assert!(performance.1.contains(&("DONNIE_MENU_CONSOLE", "series-s")) && performance.1.contains(&("DONNIE_LEAN", "")));
         assert!(performance.1.contains(&("DONNIE_MENU_FRAMEGEN", "4")), "4x on an RTX 50: its 6x renders fewer frames");
         // The ends do not follow the PC: a small one gets the same Quality and Performance.
         let small = Pc { gpu: "NVIDIA GeForce RTX 3060".into(), ram_mb: 16 * 1024, vram_mb: 8 * 1024, ..Default::default() };
         let [q2, _, _, _, p2, _] = presets(&small);
         assert_eq!((dlss(&q2), dlss(&p2)), (Some("dlaa"), Some("performance")));
-        assert!(q2.1.contains(&("DONNIE_MENU_RES", "4k")) && p2.1.contains(&("DONNIE_MENU_FRAMEGEN", "2")));
+        assert!(q2.1.contains(&("DONNIE_MENU_RES", "1440")) && p2.1.contains(&("DONNIE_MENU_FRAMEGEN", "2")));
         for (_, values) in [&quality, &high, &balanced, &medium, &performance, &ultra] {
             assert!(values.contains(&("DONNIE_BVH_BUILDER", "")), "ray tracing off in every mode");
             assert!(values.iter().all(|(k, _)| *k != "DONNIE_MNK" && *k != "DONNIE_FULLSCREEN"), "controls and the screen are the player's");
@@ -2839,7 +2842,7 @@ mod tests {
         assert_eq!(menu.values, mine, "Custom as it was");
         // and backwards, one mode away and back
         menu.change(mode, -1);
-        assert_eq!(menu.values[mode], "ultraperformance");
+        assert_eq!(menu.values[mode], "lite");
         menu.change(mode, 1);
         assert_eq!(menu.values, mine);
         // Opened on a mode (nothing kept): Custom starts from the mode's values.
