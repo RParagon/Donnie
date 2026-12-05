@@ -646,10 +646,12 @@ enum Neutral {
 /// for is not yet attributed.
 pub(crate) fn neutral_all_kinds() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    // Donnie AMD 0.1.8: off unless asked (=1). With it on (0.1.6, 0.1.7) the panel counted many more crashes than
-    // VIctory AMD on the same base (19% against 5%); part of that is the crash report now in the play log, but this
-    // was the one behaviour change in that release, so it waits for evidence before coming back on.
-    *ON.get_or_init(|| std::env::var_os("DONNIE_NEUTRAL_ALL_KINDS").is_some_and(|v| v == "1"))
+    // On again in Donnie AMD 0.2.1 (=0 turns it off). 0.1.8 turned it off over "19% of crashes against VIctory AMD's
+    // 5%", but that comparison was not fair: Donnie AMD wrote its crashes into the play log from 0.1.6, while
+    // VIctory AMD's went only to its crashes.log, which the Launcher do Rafa did not read until its v3.1.8
+    // (2026-12-04). On the same PCs 0.1.8 played worse than 0.1.7 (games of 10 minutes or more 27% -> 22%,
+    // 16 -> 12 minutes a game).
+    *ON.get_or_init(|| std::env::var_os("DONNIE_NEUTRAL_ALL_KINDS").is_none_or(|v| v != "0"))
 }
 
 /// The gray stand-in texture of `kind`, made once.
