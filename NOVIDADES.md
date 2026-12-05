@@ -2,6 +2,11 @@
 
 ## Próxima versão
 
+## Donnie AMD 0.2.1
+- Duas decisões das versões passadas voltam atrás, porque foram tomadas com números que enganavam:
+  - A textura cinza de espera volta para todos os tipos de vista (1D, 3D e cubo), como na 0.1.6 e na 0.1.7. A 0.1.8 desligou porque o Donnie AMD parecia cair quatro vezes mais que o VIctory AMD, mas a comparação não era justa: as quedas do VIctory AMD iam para um arquivo que o launcher só passou a ler em 04/12. Nos mesmos PCs, a 0.1.8 jogava menos tempo que a 0.1.7 (partidas de 10 minutos ou mais: 27% para 22%). Para desligar: `DONNIE_NEUTRAL_ALL_KINDS=0`.
+  - O upscaler Automático volta a usar o FSR 4 nas RX 6000. A 0.2.0 trocou para o FSR 3 por números de PCs diferentes, mas nos mesmos PCs ela ficou mais lenta (16,3 para 15,2 fps). O FSR 3 continua no Upscaler para quem preferir.
+
 ## 0.2.1
 - Correção de estabilidade. Pelo painel do Launcher do Rafa, nos mesmos PCs, as quedas dobraram na 0.1.9 (13% para 26%) e de novo na 0.2.0 (20% para 38%). Três mudanças, cada uma com uma chave no donnie-settings.txt para voltar como estava:
   - Janelas de memória que crescem (do sixmoon) desligadas de novo, como até a 0.1.9. Na 0.2.0 elas entraram junto com o salto das quedas, e a queda "a host command list did not close" dobrou. Para religar: `DONNIE_WINDOW_GROW=1`.

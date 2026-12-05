@@ -212,10 +212,11 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
 
     # Upscaler: FSR 4 (RDNA4 / RX 9000) or FSR 3.1 (any card) at the chosen quality; Off = the game's own.
     $up = ($s.Upscaler -replace ' \(.*$', '')
-    # Auto: FSR 4 on RX 9000 and RX 7000 only. On RX 6000 (RDNA2) FSR 4 is AMD's INT8 FSR 4.1, slower there
-    # than FSR 3: from the Launcher do Rafa's panel (14 days to 2026-12-04), an RX 6600 ran 8.1 fps with FSR 4
-    # against 11 to 13 with FSR 3. FSR 4 stays a choice for who wants it.
-    if ($up -eq 'Auto') { $up = if ($hw.Gen -in 'RDNA4', 'RDNA3') { 'FSR 4' } else { 'FSR 3' } }
+    # Auto: FSR 4 on RX 9000, RX 7000 and RX 6000, as up to 0.1.8. Donnie AMD 0.2.0 put FSR 3 on RX 6000 from
+    # numbers of different PCs; on the same PCs 0.2.0 ran slower than 0.1.8 (16.3 -> 15.2 fps, 1% low
+    # 11.1 -> 10.3), so 0.2.1 brings FSR 4 back. FSR 3 stays a choice (Upscaler), and the runtime still falls
+    # back to FSR 3.1 by itself where the driver does not offer FSR 4.
+    if ($up -eq 'Auto') { $up = if ($hw.Gen -in 'RDNA4', 'RDNA3', 'RDNA2') { 'FSR 4' } else { 'FSR 3' } }
     # FSR 4: RX 9000 always; RX 7000 / RX 6000 with a 2026 driver (AMD's INT8 FSR 4.1). The runtime asks the
     # driver and falls back to FSR 3.1 by itself when the card is not offered FSR 4 (said in the log).
     if ($up -eq 'FSR 4' -and $hw.Gen -notin 'RDNA4', 'RDNA3', 'RDNA2') { $up = 'FSR 3' }
@@ -476,7 +477,7 @@ $tips = New-Object Windows.Forms.ToolTip -Property @{ AutoPopDelay = 30000; Init
 $help = @{
     Console     = "Series S (Auto picks it): recommended. Steadier fps, less memory, vehicle damage and physics look right.`nSeries X: fuller detail, but heavier (often ~20 fps), uses more video memory, and damaged cars can show stretched panels.`nSwitch back to Series S if anything looks wrong."
     Resolution  = "Auto: the profile's own size: Series S 1080p (PC FSR from 720p), Series X 4K (PC FSR to 4K).`nAnother size: the game renders and lays out its HUD for it (the free VI-Ultrawide mod, downloaded once). On Series X the PC FSR and frame generation upscale to it; on Series S the game's own upscaler runs (its FSR only knows 1080p)."
-    Upscaler    = "FSR 4 / FSR 3: the PC upscaler (sharper, needed for frame generation).`nFSR 4 runs on RX 9000, and on RX 7000 / RX 6000 with a 2026 AMD driver (slower there than FSR 3; falls back to FSR 3 if the driver does not offer it). Auto picks FSR 4 on RX 9000 and RX 7000, FSR 3 on RX 6000 (faster there).`nOff: the game's own built-in upscaler runs instead. It can ghost (trails behind moving things)."
+    Upscaler    = "FSR 4 / FSR 3: the PC upscaler (sharper, needed for frame generation).`nFSR 4 runs on RX 9000, and on RX 7000 / RX 6000 with a 2026 AMD driver (slower there than FSR 3; falls back to FSR 3 if the driver does not offer it). Auto picks FSR 4 on RX 6000 and newer (FSR 3 where the driver has no FSR 4).`nOff: the game's own built-in upscaler runs instead. It can ghost (trails behind moving things)."
     UpscaleQuality = "Series X only (its PC FSR to 4K). On Series S the game itself renders 720p for 1080p, which the overlay shows as FSR4 QUALITY whatever is picked here."
     WorldDetail = "How far away buildings, trees and ground keep their full detail.`nPerformance: detail drops sooner, about 10 % more fps (recommended).`nBalanced: in between.`nHigh: full detail everywhere, slowest."
     FrameGen    = "Needs the Upscaler on. Doubles the frames you see, not the game speed.`nBelow about 25 real fps it smears moving objects."
