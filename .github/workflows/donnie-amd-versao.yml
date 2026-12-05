@@ -12,8 +12,10 @@
 # Nenhum arquivo do jogo. As DLLs do FidelityFX (licença da AMD, redistribuição permitida) vêm do pacote do jaxe AMD
 # guardado nas releases do Launcher do Rafa; o D3D12Core.dll vem do nuget.org (cargo xtask agility).
 # Sem "publicar": só compila e deixa o pacote nos artefatos (teste).
+# Canal "teste": sai como donnieamdteste-v<versão> (pré-release), que o launcher não vê (ele procura "donnieamd-"):
+# só os testers instalam, pelo LDR CLI (ldr instalar --placa amd --canal teste).
 name: "Donnie AMD: versão"
-run-name: "Donnie AMD ${{ inputs.versao || 'teste' }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
+run-name: "Donnie AMD ${{ inputs.versao || 'teste' }}${{ inputs.canal == 'teste' && ' [teste]' || '' }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
 
 on:
   workflow_dispatch:
@@ -22,9 +24,14 @@ on:
         description: 'Versão (ex.: 0.1.0)'
         required: true
       publicar:
-        description: 'Publicar a release (o launcher passa a oferecer esta versão)'
+        description: 'Publicar a release (no canal estável, o launcher passa a oferecer esta versão)'
         type: boolean
         default: false
+      canal:
+        description: 'estavel: donnieamd-v<versão>, para todos pelo launcher. teste: donnieamdteste-v<versão>, só para testers (LDR CLI)'
+        type: choice
+        options: [estavel, teste]
+        default: estavel
       fidelityfx:
         description: 'Release do Launcher do Rafa com o pacote do jaxe AMD (de onde vêm as DLLs do FidelityFX)'
         required: false
@@ -141,8 +148,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ inputs.versao || '0.0.0-teste' }}
+          CANAL: ${{ inputs.canal || 'estavel' }}
         run: |
           set -euo pipefail
-          gh release create "donnieamd-v$VERSAO" donnie-amd-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_REF_NAME" --title "Donnie AMD $VERSAO" \
-            --notes "Donnie AMD $VERSAO (placas AMD RX 6000 ou mais nova) para o Launcher do Rafa. Abra pelo launcher (port Donnie, AMD). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-amd-v$VERSAO-source.zip."
+          if [ "$CANAL" = teste ]; then
+            gh release create "donnieamdteste-v$VERSAO" donnie-amd-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_REF_NAME" --title "Donnie AMD $VERSAO (teste)" --prerelease \
+              --notes "Versão de TESTE do Donnie AMD $VERSAO, só para testers: instale com o LDR CLI (ldr instalar --placa amd --canal teste). O launcher não oferece esta versão. Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-amd-v$VERSAO-source.zip."
+          else
+            gh release create "donnieamd-v$VERSAO" donnie-amd-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_REF_NAME" --title "Donnie AMD $VERSAO" \
+              --notes "Donnie AMD $VERSAO (placas AMD RX 6000 ou mais nova) para o Launcher do Rafa. Abra pelo launcher (port Donnie, AMD). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-amd-v$VERSAO-source.zip."
+          fi

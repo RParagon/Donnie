@@ -1,0 +1,68 @@
+# LDR CLI: as travas do Launcher do Rafa sobre o Donnie, a cada PR e a cada push no main.
+#   ldr experimento validar   os arquivos de .ldr/experimentos batem com o código (chaves que existem, lados diferentes)
+#   ldr release checar        desde a última versão: uma mudança de comportamento só, medição separada, chaves novas
+#                             documentadas. Vermelho aqui quer dizer: a próxima versão sairia com mais de uma mudança
+#                             (separe em versões) ou mudaria a medição junto (anuncie à parte).
+# O LDR vem do main do Launcher do Rafa (ldr-cli/). Nada é publicado.
+name: LDR
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ldr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  travas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # O repositório é SHA-256 (o actions/checkout não serve). Histórico inteiro e as tags donnie-v*: o checar compara
+      # com a última versão publicada.
+      - name: Código (repositório SHA-256, com as tags)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q origin "+$GITHUB_REF:refs/remotes/origin/ci" '+refs/tags/donnie-v*:refs/tags/donnie-v*'
+          git checkout -q --detach refs/remotes/origin/ci
+
+      - name: LDR CLI (do Launcher do Rafa)
+        id: ldr
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone -q --depth=1 https://github.com/RParagon/Launcher-do-rafa ../launcher
+          if [ -d ../launcher/ldr-cli/ldr ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else
+            echo "::notice::o ldr-cli ainda não está no main do Launcher do Rafa: travas puladas"; fi
+
+      - name: Experimentos
+        if: steps.ldr.outputs.ok == '1'
+        env:
+          PYTHONPATH: ../launcher/ldr-cli
+          LDR_HOME: ${{ runner.temp }}/ldr
+          LDR_DADOS: ${{ runner.temp }}/ldr-dados
+        run: python3 -m ldr experimento validar --repo .
+
+      - name: Release
+        if: steps.ldr.outputs.ok == '1'
+        env:
+          PYTHONPATH: ../launcher/ldr-cli
+          LDR_HOME: ${{ runner.temp }}/ldr
+          LDR_DADOS: ${{ runner.temp }}/ldr-dados
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set +e
+          python3 -m ldr release checar --repo . > "$RUNNER_TEMP/checar.txt" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/checar.txt"
+          { echo '```'; cat "$RUNNER_TEMP/checar.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

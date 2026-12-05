@@ -7,8 +7,10 @@
 # Nenhum arquivo do jogo. O known-pipelines.bin (a lista de pipelines que o jogo cria, sem código dele) vem do pacote
 # oficial do donnie, guardado nas releases do Launcher do Rafa.
 # Sem "publicar": só compila e deixa o pacote nos artefatos (teste).
+# Canal "teste": sai como donnieteste-v<versão> (pré-release). O launcher não vê esse prefixo (ele procura "donnie-"):
+# só os testers instalam, pelo LDR CLI (ldr instalar --canal teste), para os experimentos A/B antes da versão estável.
 name: "Donnie: versão"
-run-name: "Donnie ${{ inputs.versao }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
+run-name: "Donnie ${{ inputs.versao }}${{ inputs.canal == 'teste' && ' [teste]' || '' }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
 
 on:
   workflow_dispatch:
@@ -17,9 +19,14 @@ on:
         description: 'Versão (ex.: 0.1.0)'
         required: true
       publicar:
-        description: 'Publicar a release (o launcher passa a oferecer esta versão)'
+        description: 'Publicar a release (no canal estável, o launcher passa a oferecer esta versão)'
         type: boolean
         default: false
+      canal:
+        description: 'estavel: donnie-v<versão>, para todos pelo launcher. teste: donnieteste-v<versão>, só para testers (LDR CLI)'
+        type: choice
+        options: [estavel, teste]
+        default: estavel
       pipelines:
         description: 'Release do Launcher do Rafa de onde vem o known-pipelines.bin'
         required: false
@@ -121,8 +128,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ inputs.versao }}
+          CANAL: ${{ inputs.canal }}
         run: |
           set -euo pipefail
-          gh release create "donnie-v$VERSAO" donnie-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_REF_NAME" --title "Donnie $VERSAO" \
-            --notes "Donnie $VERSAO para o Launcher do Rafa. Abra pelo launcher (port Donnie). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-v$VERSAO-source.zip."
+          if [ "$CANAL" = teste ]; then
+            gh release create "donnieteste-v$VERSAO" donnie-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_REF_NAME" --title "Donnie $VERSAO (teste)" --prerelease \
+              --notes "Versão de TESTE do Donnie $VERSAO, só para testers: instale com o LDR CLI (ldr instalar --canal teste). O launcher não oferece esta versão. Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-v$VERSAO-source.zip."
+          else
+            gh release create "donnie-v$VERSAO" donnie-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_REF_NAME" --title "Donnie $VERSAO" \
+              --notes "Donnie $VERSAO para o Launcher do Rafa. Abra pelo launcher (port Donnie). Nenhum arquivo do jogo. Código-fonte (GPL-3.0) no donnie-v$VERSAO-source.zip."
+          fi

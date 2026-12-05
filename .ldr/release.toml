@@ -1,0 +1,15 @@
+# O que o `ldr release checar` trata como medição e como mudança de comportamento (além das chaves DONNIE_*).
+
+[medicao]
+# arquivos em que qualquer mudança mexe no que o launcher lê (o log da partida, o crashes.log)
+arquivos = [
+    "crates/donnie-loader/src/crash.rs",
+    "crates/donnie-core/src/logging.rs",
+    "amd/crates/donnie-loader/src/crash.rs",
+]
+# trechos que, numa linha de código mudada, mexem na linha de quadro (FPS do launcher) ou no registro da queda
+padroes = ["ms/frame", "draws/frame", "crashes.log", "panicked at", "unhandled exception"]
+
+[comportamento]
+# os modos e a configuração recomendada do F1 (expressões regulares sobre as linhas de código mudadas)
+"crates/donnie-gpu/src/host/menu.rs" = ['\bmode\(\[', '\("DONNIE_[A-Z0-9_]+",\s*"[^"]*"\)']
