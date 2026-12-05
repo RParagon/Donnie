@@ -1,0 +1,19 @@
+id = "keep-shown-2"
+titulo = "Rostos e corpos pretos: manter a textura anterior de qualquer tamanho"
+descricao = "Quando o jogo troca a textura de um slot, o Donnie mostra a anterior até a nova chegar, mas só se for do mesmo tipo (KEEP_SHOWN=1). Com 2, vale qualquer textura da mesma dimensão: menos rostos e paredes pretos, com o risco de um borrão de outra textura por um instante. Dar a nota de imagem às cegas."
+estado = "rascunho"
+port = "donnie"
+versao_minima = "0.2.1"
+objetivo = "imagem"
+origem = "ImTaneax/VIctory-RTX3050-4gb (KEEP_SHOWN=2 contra os rostos pretos, medido num RTX 3050 Laptop 4 GB)"
+
+[a]  # o controle: como é hoje
+DONNIE_KEEP_SHOWN = "1"
+
+[b]  # a mudança
+DONNIE_KEEP_SHOWN = "2"
+
+[criterios]
+min_sessoes = 10
+min_pcs = 5
+margem_fps = 0.02

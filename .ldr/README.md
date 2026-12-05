@@ -8,7 +8,7 @@ mudança aqui passa por PR, como o código):
 |---|---|
 | `release.toml` | o que conta como **medição** (o que o launcher lê para contar quedas e FPS) e os trechos de código que são mudança de comportamento sem ser chave; o `ldr release checar` usa |
 | `medicao.toml` | as versões em que a forma de medir mudou: o `ldr avaliar` não compara o "caiu" através delas |
-| `experimentos/<id>.toml` | os experimentos A/B: uma mudança atrás de uma chave `DONNIE_*`, testada às cegas pelos testers antes de virar padrão |
+| `experimentos/<id>.toml` | os experimentos A/B: uma mudança atrás de uma chave `DONNIE_*`, testada às cegas pelos testers antes de virar padrão. `[para]` (opcional: `familias = [...]` e `vram_max_gb`) limita o sorteio aos PCs do alvo. Ideias para os próximos: [docs/ideias-dos-forks.md](../docs/ideias-dos-forks.md) |
 
 ## O caminho de uma mudança
 

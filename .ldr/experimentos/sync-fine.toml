@@ -1,0 +1,18 @@
+id = "sync-fine"
+titulo = "Sincronia do heap de descritores em trabalhos menores"
+descricao = "A sincronia do heap de descritores dividida em trabalhos menores, espalhados pelas threads. O fork do RTX 3050 4 GB mediu 30 a 50 ms a menos por quadro (com um controle A/A de -26 a +15 ms). Olhar o FPS e o 1% low."
+estado = "rascunho"
+port = "donnie"
+versao_minima = "0.2.1"
+objetivo = "fps"
+origem = "Belobug/VIctory-Belobug-AMD a284ca7 (já portado, desligado); medido em ImTaneax/VIctory-RTX3050-4gb"
+
+[a]  # o controle: como é hoje (desligada)
+DONNIE_SYNC_FINE = "0"
+
+[b]  # a mudança
+DONNIE_SYNC_FINE = "1"
+
+[criterios]
+min_sessoes = 10
+min_pcs = 5
