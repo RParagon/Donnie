@@ -1,0 +1,20 @@
+id = "textura-teto-pouca-vram"
+titulo = "Teto de 1024 nas texturas em placas de 4 GB"
+descricao = "Em placa de 4 GB, as texturas do mundo ficam com no máximo 1024 de lado sempre, e não só quando a memória da placa passa de 95%. Menos nitidez de perto, em troca de não estourar a memória da placa (travadas, texturas pretas, o jogo fechando). Olhar as quedas e as partidas de 10 min."
+estado = "rascunho"
+port = "donnie"
+versao_minima = "0.2.1"
+objetivo = "quedas"
+origem = "vix0e0e/VIctory-LITE (o teto fixo de textura para 4 GB; o Donnie já tem o teto, só pela pressão)"
+
+[para]  # só placas de até 4 GB: numa de 12 GB só tiraria nitidez
+vram_max_gb = 4
+
+[a]  # o controle: como é hoje (sem teto até 95% da memória da placa, depois 1024 e 512)
+
+[b]  # a mudança: 1024 desde o começo
+DONNIE_TEXTURE_MAX = "1024"
+
+[criterios]
+min_sessoes = 10
+min_pcs = 4

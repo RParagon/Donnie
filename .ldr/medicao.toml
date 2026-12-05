@@ -1,0 +1,15 @@
+# As versões em que a forma de medir mudou. O `ldr avaliar` não compara o "caiu" através delas: usa as partidas de
+# 10 min ou mais e o FPS, que não dependem de como a queda é registrada.
+
+[[mudanca]]
+port = "donnie"
+versao = "0.1.6"
+o_que = "a queda passou a ir também para o log da partida (commit 8174411, do Darner)"
+
+[[mudanca]]
+port = "donnieamd"
+versao = "0.1.6"
+o_que = "a queda passou a ir também para o log da partida"
+
+# Do lado do launcher (não é versão do port; fica aqui para lembrar): a partir da primeira versão do launcher depois da
+# v3.1.7, ele lê também o crashes.log do jaxe (VIctory AMD e Donnie AMD), e o "caiu" desses sobe (PR #187 do launcher).

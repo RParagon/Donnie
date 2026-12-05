@@ -1,0 +1,21 @@
+id = "rt-pular-mortos"
+titulo = "Pular os passes de ray tracing que não servem com o BVH desligado"
+descricao = "Com o construtor de BVH desligado (o padrão), alguns passes de ray tracing rodam sem ter o que traçar. Pulá-los libera a placa. Olhar o FPS e se alguma luz ou sombra some."
+estado = "rascunho"
+port = "donnie"
+versao_minima = "0.2.1"
+objetivo = "fps"
+origem = "vix0e0e/VIctory-LITE (a lista de passes só de RT pulados em 4 GB)"
+
+[para]  # placas de até 6 GB, onde cada milissegundo da placa conta
+vram_max_gb = 6
+
+[a]  # o controle: como é hoje (desligada)
+DONNIE_RT_SKIP_DEAD = "0"
+
+[b]  # a mudança
+DONNIE_RT_SKIP_DEAD = "1"
+
+[criterios]
+min_sessoes = 10
+min_pcs = 4

@@ -1,0 +1,22 @@
+id = "thin-order"
+titulo = "Ordem dos envios nas listas finas"
+descricao = "Corrige os piscos de pele preta e os cartazes sem transparência com as listas finas: os envios de texturas e as atualizações do heap seguem a ordem de envio das listas. Um envio pode esperar até 50 ms: olhar o FPS e as travadas."
+estado = "rascunho"
+port = "donnie"
+versao_minima = "0.1.5"
+objetivo = "imagem"
+origem = "Darner PR #302"
+
+[a]  # o controle: como é hoje (desligada)
+DONNIE_THIN_UPLOAD_ORDER = "0"
+DONNIE_THIN_HEAP_ORDER = "0"
+
+[b]  # a mudança: as duas juntas, como a correção pede
+DONNIE_THIN_UPLOAD_ORDER = "1"
+DONNIE_THIN_HEAP_ORDER = "1"
+
+[criterios]
+min_sessoes = 10
+min_pcs = 5
+# objetivo imagem: aceita até 3% a menos de FPS (a espera de até 50 ms) se não cair mais
+margem_fps = 0.03
