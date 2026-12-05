@@ -189,7 +189,11 @@ const SETTINGS: &[(&str, &str)] = &[
     // 5.370 MB -> 3.666 MB, memória da placa 12.890 MB -> 12.252 MB, 22,5 -> 22,8 fps, a imagem
     // igual. No Donnie o código já estava (shadow.rs), desligado; numa placa de 8 GB, 1,7 GB a
     // menos de janelas é o que separa ter memória de a placa cair.
-    ("DONNIE_WINDOW_GROW", "1"),
+    // Desligado de novo na 0.2.1: ligado na 0.2.0, junto com o salto das quedas (mesmos PCs no painel
+    // do Launcher do Rafa: 20 % -> 38 % contra a 0.1.9), e a queda "a host command list did not close"
+    // dobrou. O código veio do sixmoon 1.1.7 e nunca tinha rodado no Donnie, que tem as mudanças do
+    // Darner nos slots e no heap que o sixmoon não tem. `DONNIE_WINDOW_GROW=1` no donnie-settings.txt
+    // liga de novo (o arquivo vale sobre esta lista).
     ("DONNIE_TABLE_SAME", "1"),
     ("DONNIE_LAZY_COMPARE_MB", "64"),
     ("DONNIE_LAZY_NARROW", "1"),
@@ -711,9 +715,16 @@ fn auto_lean((ram_mb, vram_mb): (u64, u64)) -> Option<&'static str> {
 /// - the Balanced and Performance modes: the PC's ([`auto_lean`]), whatever an older file kept
 ///   (0.1.8 and before wrote Medium, `1`, there for every PC under 48 GB of RAM);
 /// - the Quality mode: none, as before (its file has no line);
-/// - otherwise the player's: `low`, `1` (Medium) or `high`; `0` none; no line, the PC's.
+/// - otherwise the player's: `low`, `1` (Medium) or `high`; `0` none;
+/// - no line: in a mode (High, Medium), the PC's; in Custom, none, as up to 0.1.8.
+///
+/// 0.1.9 and 0.2.0 took the PC's in Custom too. Up to 0.1.8 the menu's empty value was Off, so every
+/// player who had chosen Off in Custom (and everyone the Launcher do Rafa's presets put in Custom)
+/// got memory saving without asking; the falls doubled in 0.1.9 (the same PCs, 13 % -> 26 %).
+/// `DONNIE_LEAN_AUTO_CUSTOM=1` in the file: the PC's in Custom too, as in 0.1.9 and 0.2.0.
 fn lean_level(menu: &[(String, String)], pc: (u64, u64)) -> Option<&'static str> {
     let saved = |k: &str| menu.iter().rev().find(|(n, _)| n == k).map(|(_, v)| v.trim());
+    let custom = saved("DONNIE_PRESET").is_none_or(str::is_empty);
     match (saved("DONNIE_PRESET"), saved("DONNIE_LEAN")) {
         (Some("balanced" | "performance"), _) => auto_lean(pc),
         (Some("quality"), None | Some("")) => None,
@@ -721,6 +732,7 @@ fn lean_level(menu: &[(String, String)], pc: (u64, u64)) -> Option<&'static str>
         (_, Some("1")) => Some("1"),
         (_, Some("high")) => Some("high"),
         (_, Some("0")) => None,
+        _ if custom && saved("DONNIE_LEAN_AUTO_CUSTOM") != Some("1") => None,
         _ => auto_lean(pc),
     }
 }
@@ -1955,7 +1967,10 @@ mod tests {
         assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=1\r\n"), pc8), Some("1"));
         assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=high\r\n"), pc8), Some("high"));
         assert_eq!(lean_level(&parse_menu("DONNIE_LEAN=0\r\n"), pc8), None);
-        assert_eq!(lean_level(&parse_menu(""), pc8), Some("low"));
+        // 0.2.1: Custom with nothing chosen saves nothing, as up to 0.1.8 (the menu's empty was Off)
+        assert_eq!(lean_level(&parse_menu(""), pc8), None);
+        assert_eq!(lean_level(&parse_menu("DONNIE_PRESET=\r\nDONNIE_LEAN=\r\n"), pc8), None);
+        assert_eq!(lean_level(&parse_menu("DONNIE_LEAN_AUTO_CUSTOM=1\r\n"), pc8), Some("low"));
         assert_eq!(lean_level(&parse_menu(""), (64 * 1024, 24 * 1024)), None);
         let (s, _) = settings(&options(), &parse_menu("DONNIE_LEAN=low\r\n"), None);
         assert_eq!(s.get("DONNIE_WINDOWS_BAR_MB").map(String::as_str), Some("4096"));
