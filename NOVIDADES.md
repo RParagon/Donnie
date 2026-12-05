@@ -2,6 +2,12 @@
 
 ## Próxima versão
 
+## 0.2.1
+- Correção de estabilidade. Pelo painel do Launcher do Rafa, nos mesmos PCs, as quedas dobraram na 0.1.9 (13% para 26%) e de novo na 0.2.0 (20% para 38%). Três mudanças, cada uma com uma chave no donnie-settings.txt para voltar como estava:
+  - Janelas de memória que crescem (do sixmoon) desligadas de novo, como até a 0.1.9. Na 0.2.0 elas entraram junto com o salto das quedas, e a queda "a host command list did not close" dobrou. Para religar: `DONNIE_WINDOW_GROW=1`.
+  - Economizar memória no Personalizado sem nada escolhido volta a ser desligado, como até a 0.1.8. Desde a 0.1.9 ele virava automático sem avisar: quem tinha escolhido Desligado (e quem usa os presets do launcher, que deixam o F1 no Personalizado) passou a economizar memória. Nos modos continua escolhendo pelo PC. Para o automático no Personalizado: `DONNIE_LEAN_AUTO_CUSTOM=1`.
+  - Quando a placa recusa uma lista de desenho (a queda mais comum do Donnie), o jogo continua: uma lista vazia roda no lugar dela e, no pior caso, falta um pedaço de um quadro. O Donnie já tentava isso, mas reiniciando a lista que falhou, e o sixmoon 1.2.6 mostrou que essa lista nunca pode ser reiniciada: a tentativa falhava e o jogo fechava do mesmo jeito. Para fechar como antes: `DONNIE_CLOSE_RECOVER=0`.
+
 ## 0.2.0
 - Mais estável, pelos números do painel do Launcher do Rafa (os mesmos PCs jogando as duas versões): a 0.1.9 caía em 23% das partidas, contra 11% na 0.1.8, e a partida média caiu de 8,3 para 4,4 minutos. Três correções:
   - Economizar memória automático em placa de 10 GB ou mais volta ao Médio, como até a 0.1.8 (a 0.1.9 punha o Alto, que deixa cópias e texturas ocuparem até 88% da placa e trouxe de volta as quedas por falta de memória). Placa de menos de 10 GB continua no Baixo. O Alto segue em F1 > VELOCIDADE para quem quiser.
