@@ -41,6 +41,10 @@ pub use donnie_gpu::frames_begun;
 pub mod awake;
 pub mod modules;
 #[cfg(windows)]
+pub mod firstperson;
+#[cfg(windows)]
+pub mod mapmouse;
+#[cfg(windows)]
 pub mod mousehook;
 mod registry;
 pub mod runtime;
@@ -73,6 +77,9 @@ pub use donnie_gpu::replay;
 pub use donnie_gpu::pipeline::known as known_pipelines;
 #[cfg(windows)]
 pub use donnie_gpu::heap_hooks;
+/// The title's watchdog, fed while pipelines are made (`DONNIE_WATCHDOG_FEED`).
+#[cfg(windows)]
+pub use donnie_gpu::pipeline::feed_watchdog_at;
 
 use donnie_loader::{ImportResolver, Provenance, Resolution};
 use donnie_pe::ImportSymbol;

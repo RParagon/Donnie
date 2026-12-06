@@ -703,6 +703,20 @@ pub fn run(
         // SAFETY: the image stays mapped, and nothing of it has run yet.
         unsafe { donnie_loader::write_sites::apply_asked(&image_name, image.base(), size, known) };
     }
+    // The title's audio mix lock (`DONNIE_AUDIO_UNLOCK=0`: as the title has it)
+    // and its watchdog fed while pipelines are made (`DONNIE_WATCHDOG_FEED=0`),
+    // both for the known build only.
+    #[cfg(windows)]
+    if execute && let Some(build) = build {
+        let size = image.info().size_of_image as usize;
+        // SAFETY: the image stays mapped, and nothing of it has run yet.
+        unsafe { unlock_audio_mix(image.base(), size, build) };
+        if let Some(rva) = build.watchdog_heartbeat.filter(|&rva| (rva as usize) + 8 <= size) {
+            // SAFETY: the build's heartbeat, an aligned 8-byte value in the
+            // mapped image's data (`donnie_game`), mapped for the rest of the run.
+            unsafe { donnie_hle::feed_watchdog_at(image.base() + rva as usize) };
+        }
+    }
     // Descriptor heap hooks (DONNIE_HEAP_HOOKS=1): every store of the title's
     // into its view heap goes through our view of its pages and notes its
     // slots, so a round of the heaps' records reads those slots and no others
@@ -779,6 +793,12 @@ pub fn run(
     donnie_hle::runtime::use_console_timers();
     // SAFETY: the title image is mapped and bound, and no title thread runs yet.
     unsafe { donnie_hle::mousehook::install(image.base()) };
+    // The title's first-person view on F6 (`DONNIE_FIRST_PERSON=1`: from the start).
+    // SAFETY: as above.
+    unsafe { donnie_hle::firstperson::install(image.base(), image.info().size_of_image as usize) };
+    // The mouse on the world map (`DONNIE_MAP_MOUSE=0`: off), with the native mouse camera.
+    // SAFETY: as above.
+    unsafe { donnie_hle::mapmouse::install(image.base()) };
     #[cfg(feature = "diagnostics")]
     diagnostics(&image, &cfg);
     // In every build, so a release run can be timed on the game clock.
@@ -1551,6 +1571,53 @@ fn apply_title_patches(
         );
     }
     Ok(())
+}
+
+/// The known build's audio mix fix (`DONNIE_AUDIO_UNLOCK=0`: none): when the
+/// title's setup of the default playback device failed (no output stream),
+/// its audio mix returns early with the stream lock still taken; the audio
+/// thread then waits on it for good and the title breaks about 15 s in,
+/// once an effect command buffer is full. The jump to that way out is pointed at the routine's exit that
+/// gives the lock back. Both the jump and the exit must be the build's
+/// bytes, or nothing is written. From larp (gamingwithhomie/larp,
+/// GPL-3.0-or-later, commit 1822959).
+///
+/// # Safety
+/// `base` is the title's mapped image, `size` bytes, none of it run yet.
+#[cfg(windows)]
+unsafe fn unlock_audio_mix(base: usize, size: usize, build: &donnie_game::KnownBuild) {
+    let Some(fix) = build.audio_unlock else {
+        return;
+    };
+    if std::env::var("DONNIE_AUDIO_UNLOCK").as_deref() == Ok("0") {
+        println!("title patch    audio mix: left as the title has it (DONNIE_AUDIO_UNLOCK=0)");
+        return;
+    }
+    let Some(write) = fix.write() else {
+        println!("title patch    audio mix: not patched, the exit at +{:#x} is out of the jump's reach", fix.exit);
+        return;
+    };
+    let in_image = |rva: u32, len: usize| (rva as usize).checked_add(len).is_some_and(|end| end <= size);
+    if !in_image(fix.rva, fix.expect.len()) || !in_image(fix.exit, fix.exit_expect.len()) {
+        println!("title patch    audio mix: not patched, +{:#x} is outside the image", fix.rva);
+        return;
+    }
+    // SAFETY: inside the mapped image (just checked), read only.
+    let exit = unsafe { std::slice::from_raw_parts((base + fix.exit as usize) as *const u8, fix.exit_expect.len()) };
+    if exit != fix.exit_expect {
+        println!("title patch    audio mix: not patched, the exit at +{:#x} is not the build's", fix.exit);
+        return;
+    }
+    // SAFETY: the caller's promise; `patch_bytes` checks the old bytes first.
+    match unsafe { donnie_loader::callhook::patch_bytes(base + fix.rva as usize, &fix.expect, &write) } {
+        Ok(()) => println!(
+            "title patch    +{:#x} audio mix lock: {} -> {}",
+            fix.rva,
+            hex_str(&fix.expect),
+            hex_str(&write)
+        ),
+        Err(why) => println!("title patch    audio mix: not patched: {why}"),
+    }
 }
 
 /// Bytes from hex digits.
