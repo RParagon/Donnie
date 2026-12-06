@@ -41,6 +41,10 @@ pub use donnie_gpu::frames_begun;
 pub mod awake;
 pub mod modules;
 #[cfg(windows)]
+pub mod firstperson;
+#[cfg(windows)]
+pub mod mapmouse;
+#[cfg(windows)]
 pub mod mousehook;
 mod registry;
 pub mod runtime;

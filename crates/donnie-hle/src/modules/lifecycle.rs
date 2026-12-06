@@ -657,6 +657,23 @@ extern "system" fn window_proc(
     if message == wm::WM_SETFOCUS {
         english_input();
     }
+    // The mouse on the world map (`crate::mapmouse`); the title still gets them.
+    if matches!(
+        message,
+        wm::WM_MOUSEMOVE
+            | wm::WM_LBUTTONDOWN
+            | wm::WM_LBUTTONUP
+            | wm::WM_MBUTTONDOWN
+            | wm::WM_MBUTTONUP
+            | wm::WM_RBUTTONDOWN
+            | wm::WM_RBUTTONUP
+            | wm::WM_XBUTTONDOWN
+            | wm::WM_MOUSEWHEEL
+    ) {
+        crate::mapmouse::on_message(hwnd, message, wparam, lparam);
+    } else if message == wm::WM_KILLFOCUS || (message == wm::WM_ACTIVATEAPP && wparam == 0) {
+        crate::mapmouse::on_focus_lost();
+    }
     // The title's own icon is let through; ours arrive the same way.
     if message == wm::WM_SETICON && !super::icon::is_ours(lparam) {
         tracing::debug!(big = wparam == wm::ICON_BIG as usize, "icon: the title set its own");

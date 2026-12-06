@@ -113,6 +113,7 @@ fn wheel() -> std::sync::MutexGuard<'static, Wheel> {
 pub(crate) fn wheel_scroll(hwnd: HWND, delta: i32) {
     if enabled()
         && !donnie_gpu::SETTINGS_MENU_OPEN.load(Relaxed)
+        && !crate::mapmouse::is_map_active() // the map's own zoom (`crate::mapmouse`)
         && unsafe { wm::GetForegroundWindow() } == hwnd
     {
         wheel().scroll(delta);

@@ -793,6 +793,12 @@ pub fn run(
     donnie_hle::runtime::use_console_timers();
     // SAFETY: the title image is mapped and bound, and no title thread runs yet.
     unsafe { donnie_hle::mousehook::install(image.base()) };
+    // The title's first-person view on F6 (`DONNIE_FIRST_PERSON=1`: from the start).
+    // SAFETY: as above.
+    unsafe { donnie_hle::firstperson::install(image.base(), image.info().size_of_image as usize) };
+    // The mouse on the world map (`DONNIE_MAP_MOUSE=0`: off), with the native mouse camera.
+    // SAFETY: as above.
+    unsafe { donnie_hle::mapmouse::install(image.base()) };
     #[cfg(feature = "diagnostics")]
     diagnostics(&image, &cfg);
     // In every build, so a release run can be timed on the game clock.

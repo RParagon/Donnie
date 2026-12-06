@@ -14,6 +14,8 @@
 mod host;
 mod image_watch;
 mod lod_scale;
+#[cfg(windows)]
+pub mod firstperson;
 #[cfg(all(windows, feature = "diagnostics"))]
 pub use donnie_gpu::frame_phase;
 pub use donnie_gpu::frames_begun;

@@ -397,6 +397,23 @@ struct PadOverlay {
     seat: VehicleSeat,
 }
 
+/// The world map's clicks of one poll as pad buttons and triggers.
+#[cfg(windows)]
+fn map_clicks(map: crate::mapmouse::MapPad) -> PadState {
+    let bit = |on: bool, bit: u32| if on { bit } else { 0 };
+    let pull = |on: bool| if on { 1.0 } else { 0.0 };
+    PadState {
+        buttons: bit(map.a, A)
+            | bit(map.b, B)
+            | bit(map.x, X)
+            | bit(map.left_shoulder, LEFT_SHOULDER)
+            | bit(map.right_shoulder, RIGHT_SHOULDER),
+        left_trigger: pull(map.left_trigger),
+        right_trigger: pull(map.right_trigger),
+        ..Default::default()
+    }
+}
+
 /// Host input, or a fake in tests.
 trait Source: Send {
     fn mouse(&mut self) -> Option<MouseState> { None }
@@ -2754,7 +2771,10 @@ mod host {
             super::apply_effective_capture(focused.unwrap_or(std::ptr::null_mut()), want, false);
             let seat = crate::mousehook::vehicle_seat();
             if !super::mouse_captured() {
+                // The mouse is free: on the world map its clicks are short
+                // presses of the pad (`crate::mapmouse`).
                 return PadOverlay {
+                    pad: super::map_clicks(crate::mapmouse::pad()),
                     seat,
                     ..Default::default()
                 };

@@ -334,6 +334,9 @@ pub fn run(
             // of the run.
             unsafe { donnie_hle::feed_watchdog_at(at) };
         }
+        // The title's first-person view on F6 (`DONNIE_FIRST_PERSON=1`: from the start).
+        // SAFETY: as above.
+        unsafe { donnie_hle::firstperson::install(image.base(), size) };
     }
     // Renderer port #2 (DONNIE_PORT_DESCRIPTORS=1): the title's stores of
     // descriptor records tell the layer their slots.
