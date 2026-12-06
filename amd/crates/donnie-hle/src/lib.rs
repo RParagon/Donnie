@@ -30,6 +30,9 @@ pub use donnie_gpu::replay;
 
 #[cfg(windows)]
 pub use donnie_gpu::pipeline::known as known_pipelines;
+/// The title's watchdog, fed while pipelines are made (`DONNIE_WATCHDOG_FEED`).
+#[cfg(windows)]
+pub use donnie_gpu::pipeline::feed_watchdog_at;
 /// Renderer port #2's switch and marks, for the launcher.
 #[cfg(windows)]
 pub use donnie_gpu::port_descriptors;

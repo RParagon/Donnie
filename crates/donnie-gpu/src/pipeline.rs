@@ -620,6 +620,21 @@ pub(crate) fn making() -> u64 {
     make::waiting()
 }
 
+/// Feeds the title's watchdog heartbeat at `at` while host pipelines are
+/// being made, so a long compile does not end the run
+/// (`DONNIE_WATCHDOG_FEED=0`: never). See `make::feed_watchdog_at`.
+///
+/// # Safety
+/// `at` is the title's heartbeat for the build it is
+/// (`donnie_game::KnownBuild::watchdog_heartbeat` plus the image base): an
+/// aligned 8-byte value in its mapped, writable data, mapped for the rest
+/// of the process.
+#[cfg(windows)]
+pub unsafe fn feed_watchdog_at(at: usize) {
+    // SAFETY: this function's own promise.
+    unsafe { make::feed_watchdog_at(at) }
+}
+
 /// Draws and dispatches asked of pipelines left out on purpose since the last
 /// call (ray-tracing passes without the structure builder).
 #[cfg(windows)]

@@ -320,6 +320,21 @@ pub fn run(
         // SAFETY: the image stays mapped, and nothing of it has run yet.
         unsafe { donnie_loader::write_sites::apply_asked(&image_name, image.base(), size) };
     }
+    // The title's audio mix lock (`DONNIE_AUDIO_UNLOCK=0`: as the title has
+    // it) and its watchdog fed while pipelines are made
+    // (`DONNIE_WATCHDOG_FEED=0`), for 1.0.2.1 only (`title_fixes`).
+    #[cfg(windows)]
+    if execute {
+        let size = image.info().size_of_image as usize;
+        // SAFETY: the image stays mapped, and nothing of it has run yet.
+        unsafe { donnie_loader::title_fixes::unlock_audio_mix(image.base(), size) };
+        if let Some(at) = donnie_loader::title_fixes::watchdog_heartbeat(image.base(), size, &hash) {
+            // SAFETY: the heartbeat of this build (its hash), an aligned
+            // 8-byte value in the mapped image's data, mapped for the rest
+            // of the run.
+            unsafe { donnie_hle::feed_watchdog_at(at) };
+        }
+    }
     // Renderer port #2 (DONNIE_PORT_DESCRIPTORS=1): the title's stores of
     // descriptor records tell the layer their slots.
     #[cfg(windows)]

@@ -73,6 +73,9 @@ pub use donnie_gpu::replay;
 pub use donnie_gpu::pipeline::known as known_pipelines;
 #[cfg(windows)]
 pub use donnie_gpu::heap_hooks;
+/// The title's watchdog, fed while pipelines are made (`DONNIE_WATCHDOG_FEED`).
+#[cfg(windows)]
+pub use donnie_gpu::pipeline::feed_watchdog_at;
 
 use donnie_loader::{ImportResolver, Provenance, Resolution};
 use donnie_pe::ImportSymbol;

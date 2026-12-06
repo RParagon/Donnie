@@ -2,6 +2,11 @@
 
 ## Próxima versão
 
+## 0.2.2 e Donnie AMD 0.2.2
+Duas correções que vieram do larp (mesma família de código, GPL-3.0), nas duas versões do Donnie. Só valem para o jogo 1.0.2.1; em outra versão nada é mexido.
+- O jogo não fecha mais sozinho enquanto os shaders estão sendo feitos. O jogo tem um vigia que fecha tudo quando acha que travou (30 segundos sem avançar). No começo de uma partida, ou ao chegar num lugar novo, o Donnie pode passar mais que isso fazendo shaders, e o vigia fechava o jogo achando que era trava. No Donnie AMD essas eram as quedas em +0x23cf683 e +0x2215c35. Agora, enquanto há shaders na fila e a fila anda, o Donnie avisa o vigia que o jogo está vivo. Se a fila parar de andar por 1 minuto, o aviso para e o vigia volta a julgar sozinho, então uma trava de verdade ainda fecha o jogo em vez de ficar congelado para sempre. Para desligar: `DONNIE_WATCHDOG_FEED=0`.
+- O jogo não para mais por volta dos 15 segundos quando o Windows não entrega a saída de som. Quando o jogo não consegue abrir o dispositivo de som padrão, uma parte do áudio saía sem devolver uma trava, o som travava e o jogo parava pouco depois. Agora essa saída devolve a trava e o jogo segue rodando, sem som (o próprio jogo pode trazer o som de volta quando o dispositivo de som muda). Antes de mudar, o Donnie confere que os bytes do jogo são exatamente os esperados. Para deixar como o jogo tem: `DONNIE_AUDIO_UNLOCK=0`.
+
 ## Donnie AMD 0.2.1
 - Duas decisões das versões passadas voltam atrás, porque foram tomadas com números que enganavam:
   - A textura cinza de espera volta para todos os tipos de vista (1D, 3D e cubo), como na 0.1.6 e na 0.1.7. A 0.1.8 desligou porque o Donnie AMD parecia cair quatro vezes mais que o VIctory AMD, mas a comparação não era justa: as quedas do VIctory AMD iam para um arquivo que o launcher só passou a ler em 04/12. Nos mesmos PCs, a 0.1.8 jogava menos tempo que a 0.1.7 (partidas de 10 minutos ou mais: 27% para 22%). Para desligar: `DONNIE_NEUTRAL_ALL_KINDS=0`.

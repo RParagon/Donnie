@@ -28,6 +28,74 @@ pub struct KnownBuild {
     /// makes look first (`donnie_loader::write_sites`). Do Darner
     /// (trustno1-coder e contribuidores, tyr0nsur/Darner, GPL-3.0).
     pub write_sites: &'static [u32],
+    /// The audio mix's early return that keeps its lock, pointed at the
+    /// exit that gives it back ([`AudioUnlock`]).
+    pub audio_unlock: Option<AudioUnlock>,
+    /// Offset in the mapped image of the title's watchdog heartbeat: an
+    /// aligned 8-byte time that three of its functions store as it advances.
+    /// Its watchdog thread looks once a second and ends the process (a
+    /// write to address 0) when the value has not changed for 30 looks in a
+    /// row. Only the watchdog reads it, and only to see whether it changed,
+    /// so a value written from outside counts as the title advancing. Fed
+    /// while pipelines are queued (`donnie_gpu::pipeline::feed_watchdog_at`).
+    /// From larp (gamingwithhomie/larp, GPL-3.0-or-later,
+    /// `larp-loader/src/hooks.rs`), where the crash reports of a starved
+    /// watchdog are the write to 0 at +0x23cf683 and +0x2215c35.
+    pub watchdog_heartbeat: Option<u32>,
+}
+
+/// The audio mix's lock (larp's issue #305).
+///
+/// With no audio output it can use (every playback device unplugged,
+/// disabled or missing, or the title's setup of the default one failing),
+/// the title's audio engine goes on without one. In that mode the mix that
+/// ends every engine update takes the stream manager's lock and, on finding
+/// no output stream, returns through a `je` that skips the unlock. The job
+/// worker that ran the update keeps the lock, the audio thread blocks on it,
+/// nothing empties the effect command buffers the game thread fills every
+/// tick, and the title breaks when one is full, about 15 s in (+0x4dcbc9d),
+/// or its loading screen waits forever.
+///
+/// The `je` at [`Self::rva`] is pointed at the function's own unlocking exit
+/// ([`Self::exit`]: `mov rcx, rdi`, the same epilogue as the early return's,
+/// then a jump to the unlock; `rdi` holds the manager from before the lock
+/// on), so the title runs on without sound (whether sound comes back is up
+/// to the title, on a device change). Both are checked before anything is
+/// written: the `je` with its old target, and the whole exit by its bytes. From larp (gamingwithhomie/larp,
+/// GPL-3.0-or-later, commit 1822959 "Fix the audio stall that breaks the
+/// title at +0x4dcbc9d", verified there by forcing the manager's stream
+/// count to 0).
+#[derive(Debug, Clone, Copy)]
+pub struct AudioUnlock {
+    /// Offset in the image of the early return's `je rel32`.
+    pub rva: u32,
+    /// Its bytes in the stock image.
+    pub expect: [u8; 6],
+    /// Offset in the image of the unlocking exit.
+    pub exit: u32,
+    /// The whole exit's bytes (`mov rcx, rdi`, the epilogue, `vzeroupper`
+    /// and the jump to the unlock), checked before the jump is pointed there.
+    pub exit_expect: &'static [u8],
+}
+
+impl AudioUnlock {
+    /// The `je rel32` to [`Self::exit`], of the same length as
+    /// [`Self::expect`]; `None` if the distance does not fit.
+    pub fn write(&self) -> Option<[u8; 6]> {
+        let rel = i32::try_from(i64::from(self.exit) - (i64::from(self.rva) + 6)).ok()?;
+        let mut code = [0x0f, 0x84, 0, 0, 0, 0];
+        code[2..].copy_from_slice(&rel.to_le_bytes());
+        Some(code)
+    }
+
+    /// Where the stock `je` goes ([`Self::expect`] read as `je rel32`).
+    pub fn stock_target(&self) -> Option<u32> {
+        if self.expect[..2] != [0x0f, 0x84] {
+            return None;
+        }
+        let rel = i32::from_le_bytes(self.expect[2..].try_into().ok()?);
+        u32::try_from(i64::from(self.rva) + 6 + i64::from(rel)).ok()
+    }
 }
 
 /// A file of the package that the build needs, relative to its folder
@@ -118,6 +186,19 @@ pub const KNOWN_BUILDS: &[KnownBuild] = &[KnownBuild {
     // neste quadro" levantadas de novo a quase todo uso, em memória que a
     // placa lê (as places do Darner para este build).
     write_sites: &[0x4e9_d2ae, 0x4e9_d821],
+    audio_unlock: Some(AudioUnlock {
+        // je +0x526_7cfb (the epilogue and ret that skip the unlock).
+        rva: 0x526_7747,
+        expect: [0x0f, 0x84, 0xae, 0x05, 0x00, 0x00],
+        // mov rcx, rdi; add rsp, 468h; pop rbx, rbp, rdi, rsi, r12, r13,
+        // r14, r15; vzeroupper; jmp +0x4d9_dab0 (the unlock).
+        exit: 0x526_7c7f,
+        exit_expect: &[
+            0x48, 0x89, 0xf9, 0x48, 0x81, 0xc4, 0x68, 0x04, 0x00, 0x00, 0x5b, 0x5d, 0x5f, 0x5e, 0x41, 0x5c, 0x41, 0x5d,
+            0x41, 0x5e, 0x41, 0x5f, 0xc5, 0xf8, 0x77, 0xe9, 0x13, 0x5e, 0xb3, 0xff,
+        ],
+    }),
+    watchdog_heartbeat: Some(0x71b_6338),
 }];
 
 /// What is wrong with a package's required files: those not there, and
@@ -171,6 +252,30 @@ mod tests {
             }
         }
         assert!(identify("00").is_none());
+    }
+
+    #[test]
+    fn audio_unlock_points_the_jump_at_the_exit() {
+        let a = KNOWN_BUILDS[0].audio_unlock.expect("the retail build has it");
+        // The stock je goes past the unlock, to the epilogue after the exit.
+        assert_eq!(a.stock_target(), Some(0x526_7cfb));
+        assert!(a.exit > a.rva && a.exit < a.stock_target().unwrap());
+        // The new one is a je of the same length to the unlocking exit.
+        let new = a.write().unwrap();
+        assert_eq!(new, [0x0f, 0x84, 0x32, 0x05, 0x00, 0x00]);
+        assert_eq!(new.len(), a.expect.len());
+        let rel = i32::from_le_bytes(new[2..].try_into().unwrap());
+        assert_eq!(i64::from(a.rva) + 6 + i64::from(rel), i64::from(a.exit));
+        assert_eq!(a.exit_expect.len(), 30, "the whole exit, up to its jump to the unlock");
+    }
+
+    #[test]
+    fn watchdog_heartbeat_is_an_aligned_word() {
+        for build in KNOWN_BUILDS {
+            if let Some(at) = build.watchdog_heartbeat {
+                assert_eq!(at % 8, 0, "{}", build.label);
+            }
+        }
     }
 
     #[test]

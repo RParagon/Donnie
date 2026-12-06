@@ -348,6 +348,7 @@ fn lost(slot: usize) {
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         done.notify_all();
     }
+    LEFT_QUEUE.fetch_add(1, Ordering::Relaxed);
     if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
         drained();
     }
@@ -437,6 +438,106 @@ static WAITING: AtomicU64 = AtomicU64::new(0);
 /// Pipelines queued and not made yet (for the frame line).
 pub(crate) fn waiting() -> u64 {
     WAITING.load(Ordering::Relaxed)
+}
+
+/// Pipelines that left the queue ([`WAITING`] going down), for the
+/// watchdog's feeder to see the queue move.
+static LEFT_QUEUE: AtomicU64 = AtomicU64::new(0);
+
+/// The title's watchdog heartbeat in the mapped image (0: not known for this
+/// build, or `DONNIE_WATCHDOG_FEED=0`).
+static HEARTBEAT: AtomicUsize = AtomicUsize::new(0);
+
+/// How long the queue may go without a pipeline leaving it before the feeder
+/// stops: a queue that does not move is not compiling, and the title's own
+/// watchdog should judge it as before (end the run rather than hang).
+const FEED_STALL: Duration = Duration::from_secs(60);
+
+/// Feeds the title's watchdog at `at` while pipelines are queued
+/// (`DONNIE_WATCHDOG_FEED=0`: never).
+///
+/// The title's watchdog thread looks at its heartbeat once a second and ends
+/// the process (a write to address 0) when the value has not changed for 30
+/// looks in a row. Only the watchdog reads it, and only to see whether it
+/// changed. Pipelines are made by our workers ([`WAITING`]): behind a
+/// world's worth of them, the title's frames can stop for longer than that
+/// in waits that are ours, not the title's (the title mapping its memory
+/// pool beside the compiles at its start, a world's screen passes). Donnie AMD's reports show the kill as a write to
+/// 0 at +0x23cf683 and +0x2215c35. So while the queue holds pipelines and
+/// moves (one left it within [`FEED_STALL`]), a thread of ours adds one to
+/// the heartbeat every half second, as the title advancing would; with the
+/// queue empty or stuck, the watchdog judges as before.
+///
+/// From larp (gamingwithhomie/larp, GPL-3.0-or-later,
+/// `larp-gpu/src/pipeline/make.rs` `feeder`), whose feed runs while its
+/// queue is not empty; the stall limit is ours.
+///
+/// # Safety
+/// `at` is the heartbeat of the build the title is (an aligned 8-byte value
+/// in its mapped, writable data, `donnie_loader::title_fixes::watchdog_heartbeat`),
+/// mapped for the rest of the process.
+pub(crate) unsafe fn feed_watchdog_at(at: usize) {
+    if at == 0 || !at.is_multiple_of(8) || std::env::var_os("DONNIE_WATCHDOG_FEED").is_some_and(|v| v == "0") {
+        if at != 0 {
+            tracing::info!("title's watchdog: not fed (DONNIE_WATCHDOG_FEED=0 or a misaligned heartbeat)");
+        }
+        return;
+    }
+    if HEARTBEAT.swap(at, Ordering::Relaxed) != 0 {
+        return; // already fed
+    }
+    let spawned = std::thread::Builder::new().name("donnie-watchdog-feed".into()).spawn(feeder);
+    if let Err(e) = spawned {
+        HEARTBEAT.store(0, Ordering::Relaxed);
+        tracing::warn!(error = %e, "title's watchdog: no thread to feed it");
+    }
+}
+
+/// The feeder's loop (see [`feed_watchdog_at`]).
+fn feeder() {
+    let mut left = LEFT_QUEUE.load(Ordering::Relaxed);
+    let mut moved = Instant::now();
+    // A stretch of feeding: when it began, and the most pipelines queued in it.
+    let mut stretch: Option<(Instant, u64)> = None;
+    let mut told_stuck = false;
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let at = HEARTBEAT.load(Ordering::Relaxed);
+        let now_left = LEFT_QUEUE.load(Ordering::Relaxed);
+        if now_left != left {
+            left = now_left;
+            moved = Instant::now();
+            told_stuck = false;
+        }
+        let queued = WAITING.load(Ordering::Relaxed);
+        let moving = moved.elapsed() < FEED_STALL;
+        if at != 0 && queued != 0 && moving {
+            // SAFETY: `feed_watchdog_at`'s promise: the title's heartbeat,
+            // an aligned 8-byte value in its mapped data. The title only
+            // stores times there and its watchdog compares them.
+            unsafe { (*(at as *const AtomicU64)).fetch_add(1, Ordering::Relaxed) };
+            match &mut stretch {
+                Some((_, most)) => *most = (*most).max(queued),
+                None => stretch = Some((Instant::now(), queued)),
+            }
+            continue;
+        }
+        if queued != 0 && !moving && !told_stuck {
+            told_stuck = true;
+            tracing::warn!(
+                queued,
+                seconds = FEED_STALL.as_secs(),
+                "title's watchdog: no longer fed, no pipeline has left the queue for a while"
+            );
+        }
+        if let Some((began, most)) = stretch.take() {
+            let secs = began.elapsed().as_secs();
+            // Past the watchdog's 30 s: a run it would have ended.
+            if secs >= 25 {
+                tracing::info!(secs, most_queued = most, "title's watchdog: fed while pipelines were being made");
+            }
+        }
+    }
 }
 
 /// Resolution state of a pending host pipeline, so callers can populate a
@@ -835,6 +936,7 @@ fn spawn_worker(screens_only: bool) -> bool {
                     queue.slow_now -= 1;
                     AVAILABLE_ANY.notify_one();
                 }
+                LEFT_QUEUE.fetch_add(1, Ordering::Relaxed);
                 if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
                     drained();
                 } else {
