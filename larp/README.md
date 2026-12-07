@@ -27,11 +27,13 @@ AMD uses the release's distinct amd-test commit, not the NVIDIA tag source.
 v1.2.0 release metadata: https://github.com/gamingwithhomie/larp/releases/tag/v1.2.0.
 The upstream repository currently redirects to larpcity/larp.
 
-Each zip retains the matching upstream FULL layout (including all vendor DLLs,
-licenses/notices and launch helpers), removing only its Larp/ wrapper directory.
+Each zip retains the matching upstream FULL layout (including all vendor DLLs
+and launch helpers), removing only its Larp/ wrapper directory. These upstream
+FULL archives contain no standalone LICENSE/NOTICE files; the build does not
+claim to supply vendor redistribution permissions that upstream did not include.
 The rebuilt executable is `bin/larp.exe`; freshly compiled shader replacements
 replace `bin/shader-replace/`. Complete corresponding patched source is in
-`source/larp/` including Cargo.lock, LICENSE and upstream bundled third-party code.
+`source/larp/` including Cargo.lock, the upstream GPL LICENSE and bundled code.
 The build script, pins and patch are in `source/donnie-build/`. Upstream shaders
 and DLLs have their original upstream ownership/licenses, not Donnie ownership.
 `DONNIE-PROVENANCE.json` records source, patch, exe and dependency hashes.
