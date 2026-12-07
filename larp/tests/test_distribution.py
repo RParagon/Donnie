@@ -9,6 +9,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[1]
 
 class DistributionTests(unittest.TestCase):
+    def test_runtime_product_name_stays_donnie(self):
+        patch = (ROOT / 'branding.diff.txt').read_text(encoding='utf-8')
+        added = '\n'.join(line for line in patch.splitlines() if line.startswith('+'))
+        self.assertIn('w!("Donnie")', added)
+        self.assertIn('about = "Donnie - Run', added)
+        self.assertNotIn('Donnie - larp', added)
+        self.assertNotIn('Donnie (larp base)', added)
+        self.assertIn('"look.title": "Donnie"', added)
+
     def test_complete_package_preserves_dependencies_and_disjoint_release_prefix(self):
         import distribution as d
         import subprocess

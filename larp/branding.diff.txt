@@ -1,5 +1,5 @@
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 83202d1..c9cabb4 100644
+index 83202d1..b1e273e 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
 @@ -32,7 +32,7 @@ use clap::{Parser, Subcommand, ValueEnum};
@@ -7,12 +7,12 @@ index 83202d1..c9cabb4 100644
      name = "larp",
      version,
 -    about = "Run an Xbox Series title natively on Windows"
-+    about = "Donnie (larp base) - Run an Xbox Series title natively on Windows"
++    about = "Donnie - Run an Xbox Series title natively on Windows"
  )]
  struct Cli {
      /// Display language (e.g. en, de, fr, es, pl, pt-BR, tr, zh-CN, zh-TW, auto).
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 2c4a920..1b3a312 100644
+index 2c4a920..017a5eb 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -15304,7 +15304,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
@@ -20,7 +20,7 @@ index 2c4a920..1b3a312 100644
              WINDOW_EX_STYLE(0),
              CLASS,
 -            w!("larp"),
-+            w!("Donnie - larp"),
++            w!("Donnie"),
              WS_OVERLAPPEDWINDOW | WS_VISIBLE,
              CW_USEDEFAULT,
              CW_USEDEFAULT,
@@ -50,7 +50,7 @@ index 8a9db65..7bec310 100644
  
  const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
 diff --git a/locales/de.json b/locales/de.json
-index 1e77781..981055d 100644
+index 1e77781..2058364 100644
 --- a/locales/de.json
 +++ b/locales/de.json
 @@ -172,7 +172,7 @@
@@ -58,7 +58,7 @@ index 1e77781..981055d 100644
          "look.text.small": "Klein",
          "look.text.xlarge": "Sehr groß",
 -        "look.title": "LARP EINSTELLUNGEN",
-+        "look.title": "Donnie | LARP EINSTELLUNGEN",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "1 Stufe tiefer",
          "menu.choice.2_levels_down": "2 Stufen tiefer",
          "menu.choice.auto": "auto",
@@ -72,7 +72,7 @@ index 1e77781..981055d 100644
          "menu.value.title": "Titel",
          "menu.when.env": "Umgebung",
 diff --git a/locales/en.json b/locales/en.json
-index 0078a94..b3d2df5 100644
+index 0078a94..c02b1c6 100644
 --- a/locales/en.json
 +++ b/locales/en.json
 @@ -169,7 +169,7 @@
@@ -80,7 +80,7 @@ index 0078a94..b3d2df5 100644
          "look.text.small": "Small",
          "look.text.xlarge": "Extra large",
 -        "look.title": "LARP SETTINGS",
-+        "look.title": "Donnie | LARP SETTINGS",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "1 level down",
          "menu.choice.2_levels_down": "2 levels down",
          "menu.choice.auto": "auto",
@@ -94,7 +94,7 @@ index 0078a94..b3d2df5 100644
          "menu.value.title": "title",
          "menu.when.env": "environment",
 diff --git a/locales/es.json b/locales/es.json
-index 3790305..5b32be3 100644
+index 3790305..c9e65e6 100644
 --- a/locales/es.json
 +++ b/locales/es.json
 @@ -170,7 +170,7 @@
@@ -102,7 +102,7 @@ index 3790305..5b32be3 100644
          "look.text.small": "Pequeño",
          "look.text.xlarge": "Muy grande",
 -        "look.title": "LARP AJUSTES",
-+        "look.title": "Donnie | LARP AJUSTES",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "1 nivel menos",
          "menu.choice.2_levels_down": "2 niveles menos",
          "menu.choice.auto": "auto",
@@ -116,7 +116,7 @@ index 3790305..5b32be3 100644
          "menu.value.title": "Por defecto",
          "menu.when.env": "entorno",
 diff --git a/locales/fr.json b/locales/fr.json
-index 4aca447..d0e7984 100644
+index 4aca447..d877c82 100644
 --- a/locales/fr.json
 +++ b/locales/fr.json
 @@ -172,7 +172,7 @@
@@ -124,7 +124,7 @@ index 4aca447..d0e7984 100644
          "look.text.small": "Petit",
          "look.text.xlarge": "Très grand",
 -        "look.title": "LARP PARAMÈTRES",
-+        "look.title": "Donnie | LARP PARAMÈTRES",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "1 niveau en moins",
          "menu.choice.2_levels_down": "2 niveaux en moins",
          "menu.choice.auto": "auto",
@@ -138,7 +138,7 @@ index 4aca447..d0e7984 100644
          "menu.value.title": "titre",
          "menu.when.env": "environnement",
 diff --git a/locales/pl.json b/locales/pl.json
-index 0fde05f..8497296 100644
+index 0fde05f..27fd1e8 100644
 --- a/locales/pl.json
 +++ b/locales/pl.json
 @@ -168,7 +168,7 @@
@@ -146,7 +146,7 @@ index 0fde05f..8497296 100644
          "look.text.small": "Mały",
          "look.text.xlarge": "Bardzo duży",
 -        "look.title": "LARP USTAWIENIA",
-+        "look.title": "Donnie | LARP USTAWIENIA",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "1 poziom niżej",
          "menu.choice.2_levels_down": "2 poziomy niżej",
          "menu.choice.auto": "auto",
@@ -160,7 +160,7 @@ index 0fde05f..8497296 100644
          "menu.value.title": "gry",
          "menu.when.env": "środowisko",
 diff --git a/locales/pt-BR.json b/locales/pt-BR.json
-index 45c54e1..887ab76 100644
+index 45c54e1..dde6a54 100644
 --- a/locales/pt-BR.json
 +++ b/locales/pt-BR.json
 @@ -168,7 +168,7 @@
@@ -168,7 +168,7 @@ index 45c54e1..887ab76 100644
          "look.text.small": "Pequeno",
          "look.text.xlarge": "Muito grande",
 -        "look.title": "CONFIGURAÇÕES DO LARP",
-+        "look.title": "Donnie | CONFIGURAÇÕES DO LARP",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "1 nível abaixo",
          "menu.choice.2_levels_down": "2 níveis abaixo",
          "menu.choice.auto": "automático",
@@ -182,7 +182,7 @@ index 45c54e1..887ab76 100644
          "menu.value.title": "jogo",
          "menu.when.env": "ambiente",
 diff --git a/locales/tr.json b/locales/tr.json
-index 5eac4dc..d8a28d3 100644
+index 5eac4dc..f248297 100644
 --- a/locales/tr.json
 +++ b/locales/tr.json
 @@ -169,7 +169,7 @@
@@ -190,7 +190,7 @@ index 5eac4dc..d8a28d3 100644
          "look.text.small": "Küçük",
          "look.text.xlarge": "Çok büyük",
 -        "look.title": "LARP AYARLAR",
-+        "look.title": "Donnie | LARP AYARLAR",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "1 seviye düşük",
          "menu.choice.2_levels_down": "2 seviye düşük",
          "menu.choice.auto": "oto",
@@ -204,7 +204,7 @@ index 5eac4dc..d8a28d3 100644
          "menu.value.title": "oyun",
          "menu.when.env": "ortam",
 diff --git a/locales/zh-CN.json b/locales/zh-CN.json
-index 539aa19..27636ed 100644
+index 539aa19..06428e3 100644
 --- a/locales/zh-CN.json
 +++ b/locales/zh-CN.json
 @@ -172,7 +172,7 @@
@@ -212,7 +212,7 @@ index 539aa19..27636ed 100644
          "look.text.small": "小",
          "look.text.xlarge": "特大",
 -        "look.title": "LARP 设置",
-+        "look.title": "Donnie | LARP 设置",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "降 1 级",
          "menu.choice.2_levels_down": "降 2 级",
          "menu.choice.auto": "自动",
@@ -226,7 +226,7 @@ index 539aa19..27636ed 100644
          "menu.value.title": "游戏原值",
          "menu.when.env": "环境变量",
 diff --git a/locales/zh-TW.json b/locales/zh-TW.json
-index 90c56f6..ea8621c 100644
+index 90c56f6..af05365 100644
 --- a/locales/zh-TW.json
 +++ b/locales/zh-TW.json
 @@ -171,7 +171,7 @@
@@ -234,7 +234,7 @@ index 90c56f6..ea8621c 100644
          "look.text.small": "小",
          "look.text.xlarge": "特大",
 -        "look.title": "LARP 設定",
-+        "look.title": "Donnie | LARP 設定",
++        "look.title": "Donnie",
          "menu.choice.1_level_down": "降 1 級",
          "menu.choice.2_levels_down": "降 2 級",
          "menu.choice.auto": "自動",
