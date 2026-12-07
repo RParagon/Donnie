@@ -56,9 +56,9 @@ Set child-process environment separately for each port:
 - `LOCALAPPDATA=<user-root>/localappdata` (mods/MFG fallbacks otherwise search shared larp/darner)
 - `TEMP` and `TMP=<user-root>/temp` (create directories first; DLSS uses host temp)
 
-Settings/menu-style/control paths derive from the runtime's data/launch settings
-paths; pass per-port CLI settings paths and launch with the per-port install as
-working directory. Never reuse independent larp's `options.ini` or data root.
+Settings live at `<LARP_DATA_DIR>/<title-id>/settings.ini`; menu-style and
+controls live beside that file. Launch with the per-port install as working
+directory. Never reuse independent larp's `options.ini` or data root.
 Packaged launch helpers are retained as upstream references; launcher integration
 invokes the exe directly and supplies its own environment. Inherited explicit
 `LARP_*` path variables (mods, capture, shader/pipeline overrides, Streamline, etc.)

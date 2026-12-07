@@ -2,9 +2,7 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
 import urllib.request
 import zipfile
@@ -105,7 +103,7 @@ def main():
         urllib.request.urlretrieve('https://github.com/gamingwithhomie/larp/releases/download/v1.2.0/' + full.name, full)
     verify(full, PINS[args.gpu]['sha256'])
     source = prepare(args.gpu, args.workspace)
-    run('cargo', 'build', '--release', '--locked', '-p', 'larp', cwd=source)
+    run('cargo', 'build', '--release', '--locked', '-p', 'larp', '--jobs', '2', cwd=source)
     print(package(args.gpu, full, source, args.output))
 
 if __name__ == '__main__':
