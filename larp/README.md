@@ -20,8 +20,12 @@ python larp/distribution.py --gpu amd --workspace C:/build/donnie-larp --depende
 Use fresh source destinations (the builder refuses an existing source tree). All
 three directories must be outside the repository. The builder verifies the exact
 FULL archive SHA-256, fetches the exact source commit, checks/applies the visual
-patch, then executes `cargo build --release --locked -p larp`. Upstream Cargo.lock,
-release profile, features and replacement shader compilation are unchanged.
+patch, then executes `cargo build --release --locked -p larp --jobs 2`.
+Upstream Cargo.lock, release profile, features and shader sources are unchanged.
+By default replacement DXIL (including all heap variants) is reused byte for byte
+from the checksum-verified matching FULL archive: 174 NVIDIA / 176 AMD binaries.
+This preserves upstream shader output and avoids recompiling unchanged HLSL.
+Pass `--rebuild-shaders` for a full clean DXC shader compilation instead.
 AMD uses the release's distinct amd-test commit, not the NVIDIA tag source.
 `upstream.json` records both pins and dependency archive digests from the upstream
 v1.2.0 release metadata: https://github.com/gamingwithhomie/larp/releases/tag/v1.2.0.
@@ -31,8 +35,8 @@ Each zip retains the matching upstream FULL layout (including all vendor DLLs
 and launch helpers), removing only its Larp/ wrapper directory. These upstream
 FULL archives contain no standalone LICENSE/NOTICE files; the build does not
 claim to supply vendor redistribution permissions that upstream did not include.
-The rebuilt executable is `bin/larp.exe`; freshly compiled shader replacements
-replace `bin/shader-replace/`. Complete corresponding patched source is in
+The rebuilt Rust executable is `bin/larp.exe`; verified or freshly compiled shader
+replacements are in `bin/shader-replace/`. Complete corresponding patched source is in
 `source/larp/` including Cargo.lock, the upstream GPL LICENSE and bundled code.
 The build script, pins and patch are in `source/donnie-build/`. Upstream shaders
 and DLLs have their original upstream ownership/licenses, not Donnie ownership.

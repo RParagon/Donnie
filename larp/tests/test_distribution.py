@@ -9,6 +9,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[1]
 
 class DistributionTests(unittest.TestCase):
+    def test_verified_shader_seed_preserves_exact_bytes_and_variants(self):
+        import distribution as d
+        self.assertTrue(hasattr(d, 'seed_shaders'), 'verified upstream shader reuse is missing')
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            full = source / 'full.zip'
+            with zipfile.ZipFile(full, 'w') as archive:
+                for index in range(174):
+                    archive.writestr(f'Larp/bin/shader-replace/heap/{index}.dxil', f'compiled {index}')
+            original = d.PINS['nvidia']['sha256']
+            try:
+                d.PINS['nvidia']['sha256'] = d.digest(full)
+                d.seed_shaders('nvidia', full, source)
+                files = list((source / 'target/shader-replace').rglob('*.dxil'))
+                self.assertEqual(len(files), 174)
+                self.assertEqual((source / 'target/shader-replace/heap/173.dxil').read_bytes(), b'compiled 173')
+                full.write_bytes(b'corrupt')
+                with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                    d.seed_shaders('nvidia', full, source)
+            finally:
+                d.PINS['nvidia']['sha256'] = original
+
     def test_partial_replacement_shaders_are_rejected(self):
         import distribution as d
         with tempfile.TemporaryDirectory() as folder:

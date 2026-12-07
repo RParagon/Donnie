@@ -39,6 +39,28 @@ def prepare(gpu, workspace):
     return source
 
 
+def seed_shaders(gpu, full, source):
+    """Reuse release DXIL only from the GPU's verified, immutable FULL input."""
+    verify(full, PINS[gpu]['sha256'])
+    prefix = 'Larp/bin/shader-replace/'
+    with zipfile.ZipFile(full) as archive:
+        entries = [entry for entry in archive.infolist()
+                   if entry.filename.startswith(prefix) and not entry.is_dir()]
+        expected = {'nvidia': 174, 'amd': 176}[gpu]
+        if sum(entry.filename.endswith('.dxil') for entry in entries) != expected:
+            raise ValueError(f'Expected {expected} replacement shaders for {gpu}')
+        for entry in entries:
+            relative = Path(entry.filename[len(prefix):])
+            if relative.is_absolute() or '..' in relative.parts:
+                raise ValueError(f'Unexpected shader path: {entry.filename}')
+            output = source / 'target/shader-replace' / relative
+            output.parent.mkdir(parents=True, exist_ok=True)
+            data = archive.read(entry)
+            output.write_bytes(data)
+            if output.read_bytes() != data:
+                raise ValueError(f'Shader seed verification failed: {relative}')
+
+
 def package(gpu, full, source, output):
     """Keep every upstream FULL dependency, replacing only the built engine/shaders."""
     verify(full, PINS[gpu]['sha256'])
@@ -52,12 +74,20 @@ def package(gpu, full, source, output):
     output.mkdir(parents=True, exist_ok=True)
     name = f'donnie-larp-v1.2.0-windows-{gpu}.zip'
     destination = output / name
+    prefix = 'Larp/bin/shader-replace/'
+    with zipfile.ZipFile(full) as archive:
+        shader_entries = [entry for entry in archive.infolist()
+                          if entry.filename.startswith(prefix) and not entry.is_dir()]
+        reused = all((shaders / entry.filename[len(prefix):]).is_file()
+                     and (shaders / entry.filename[len(prefix):]).read_bytes() == archive.read(entry)
+                     for entry in shader_entries)
     provenance = {
         'brand': 'Donnie', 'version': 'v1.2.0', 'gpu': gpu,
         'upstream_repository': REPO, **PINS[gpu],
         'patch_sha256': digest(ROOT / 'branding.diff.txt'),
         'executable_sha256': digest(exe),
         'build_command': 'cargo build --release --locked -p larp',
+        'replacement_shaders': 'verified upstream FULL bytes' if reused else 'compiled from pinned source with DXC',
         'release_tag_prefix': f'donnie-larp-{gpu}-',
     }
     # Complete corresponding source (including upstream Cargo.lock and third party notices).
@@ -95,6 +125,8 @@ def main():
     parser.add_argument('--workspace', type=Path, required=True)
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--rebuild-shaders', action='store_true',
+                        help='Compile unchanged shader sources with DXC instead of reusing verified release DXIL')
     args = parser.parse_args()
     # Never create SDK binaries or the fetched source in the Donnie repository.
     for path in [args.workspace, args.dependencies, args.output]:
@@ -106,6 +138,8 @@ def main():
         urllib.request.urlretrieve('https://github.com/gamingwithhomie/larp/releases/download/v1.2.0/' + full.name, full)
     verify(full, PINS[args.gpu]['sha256'])
     source = prepare(args.gpu, args.workspace)
+    if not args.rebuild_shaders:
+        seed_shaders(args.gpu, full, source)
     run('cargo', 'build', '--release', '--locked', '-p', 'larp', '--jobs', '2', cwd=source)
     print(package(args.gpu, full, source, args.output))
 
