@@ -47,7 +47,7 @@ def package(gpu, full, source, output):
     if not exe.is_file() or not any(shaders.glob('*.dxil')):
         raise ValueError('Release executable and compiled replacement shaders are required')
     expected = {'nvidia': 174, 'amd': 176}[gpu]
-    if len(list(shaders.glob('*.dxil'))) != expected:
+    if len(list(shaders.rglob('*.dxil'))) != expected:
         raise ValueError(f'Expected {expected} replacement shaders for {gpu}')
     output.mkdir(parents=True, exist_ok=True)
     name = f'donnie-larp-v1.2.0-windows-{gpu}.zip'
