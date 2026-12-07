@@ -1,0 +1,48 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class DistributionTests(unittest.TestCase):
+    def test_corrupt_dependency_is_rejected_before_packaging(self):
+        import distribution as d
+        with tempfile.TemporaryDirectory() as folder:
+            full = Path(folder) / 'corrupt.zip'
+            full.write_bytes(b'not the pinned FULL dependency')
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                d.package('amd', full, Path(folder), Path(folder) / 'output')
+
+    def test_missing_engine_cannot_be_distributed(self):
+        import distribution as d
+        with tempfile.TemporaryDirectory() as folder:
+            full = Path(folder) / 'full.zip'
+            with zipfile.ZipFile(full, 'w') as archive:
+                archive.writestr('Larp/bin/larp.exe', b'upstream executable must never be reused')
+            original = d.PINS['amd']['sha256']
+            try:
+                d.PINS['amd']['sha256'] = d.digest(full)
+                with self.assertRaisesRegex(ValueError, 'Release executable'):
+                    d.package('amd', full, Path(folder), Path(folder) / 'output')
+            finally:
+                d.PINS['amd']['sha256'] = original
+
+    def test_builder_exists(self):
+        self.assertTrue((ROOT / 'distribution.py').is_file(), 'reproducible Donnie larp builder is missing')
+
+    def test_source_and_full_dependencies_are_pinned_per_gpu(self):
+        if not (ROOT / 'distribution.py').exists():
+            self.fail('source pin and FULL dependency verification are missing')
+        import json
+        pins = json.loads((ROOT / 'upstream.json').read_text())
+        self.assertEqual(pins['nvidia']['commit'], '05e5f00aa226cfe34a59321f898fce24e9fbbc67')
+        self.assertEqual(pins['amd']['commit'], 'e23da0ae27cf804464fc89789bd8dec8e0ba6374')
+        self.assertNotEqual(pins['nvidia']['sha256'], pins['amd']['sha256'])
+        self.assertTrue(all('FULL.zip' in p['asset'] for p in pins.values()))
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,30 @@
+name: Donnie larp build artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/donnie-larp]
+    paths: ['larp/**', '.github/workflows/donnie-larp.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        gpu: [nvidia, amd]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Distribution tests
+        run: python -m unittest discover -s larp/tests -v
+      - name: Build pinned engine and matching FULL package
+        shell: pwsh
+        run: |
+          python larp/distribution.py --gpu ${{ matrix.gpu }} --workspace "$env:RUNNER_TEMP/runtime" --dependencies "$env:RUNNER_TEMP/dependencies" --output "$env:RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donnie-larp-${{ matrix.gpu }}
+          path: ${{ runner.temp }}/packages/*
+          if-no-files-found: error

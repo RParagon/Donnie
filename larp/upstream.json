@@ -1,0 +1,12 @@
+{
+  "nvidia": {
+    "commit": "05e5f00aa226cfe34a59321f898fce24e9fbbc67",
+    "asset": "larp-v1.2.0-windows-FULL.zip",
+    "sha256": "07b2714965ba22cd8380d6c37f1d84743de2919976a6185d3be79d4a0a95bfd2"
+  },
+  "amd": {
+    "commit": "e23da0ae27cf804464fc89789bd8dec8e0ba6374",
+    "asset": "larp-v1.2.0-windows-amd-FULL.zip",
+    "sha256": "5bcc72f036e68ccfc40f09ead3b54f66cee15918c176e16853772429097f498d"
+  }
+}
