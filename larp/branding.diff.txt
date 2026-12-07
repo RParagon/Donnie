@@ -1,0 +1,249 @@
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+index 83202d1..b1e273e 100644
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -32,7 +32,7 @@ use clap::{Parser, Subcommand, ValueEnum};
+ #[command(
+     name = "larp",
+     version,
+-    about = "Run an Xbox Series title natively on Windows"
++    about = "Donnie - Run an Xbox Series title natively on Windows"
+ )]
+ struct Cli {
+     /// Display language (e.g. en, de, fr, es, pl, pt-BR, tr, zh-CN, zh-TW, auto).
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 2c4a920..017a5eb 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -15304,7 +15304,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
+         CreateWindowExW(
+             WINDOW_EX_STYLE(0),
+             CLASS,
+-            w!("larp"),
++            w!("Donnie"),
+             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+             CW_USEDEFAULT,
+             CW_USEDEFAULT,
+diff --git a/crates/larp-hle/src/settings/look.rs b/crates/larp-hle/src/settings/look.rs
+index 8a9db65..7bec310 100644
+--- a/crates/larp-hle/src/settings/look.rs
++++ b/crates/larp-hle/src/settings/look.rs
+@@ -969,15 +969,15 @@ pub(super) fn show(s: &State) -> bool {
+ 
+ type Rgb = (u8, u8, u8);
+ 
+-const PLUM_TL: Rgb = (0x5A, 0x2E, 0x63);
+-const PLUM_BL: Rgb = (0x45, 0x24, 0x56);
+-const PLUM_TR: Rgb = (0x92, 0x4D, 0x8A);
+-const PLUM_BR: Rgb = (0x5B, 0x25, 0x65);
++const PLUM_TL: Rgb = (0x14, 0x14, 0x1C);
++const PLUM_BL: Rgb = (0x0C, 0x0C, 0x12);
++const PLUM_TR: Rgb = (0x32, 0x20, 0x42);
++const PLUM_BR: Rgb = (0x1C, 0x14, 0x28);
+ const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
+ const IVORY: Rgb = (0xFB, 0xF3, 0xED);
+ const LILAC: Rgb = (0xD5, 0xA2, 0xD4);
+ const INK: Rgb = (0x24, 0x00, 0x38);
+-const PINK: Rgb = (0xFD, 0x74, 0xAF);
++const PINK: Rgb = (0xA7, 0x8B, 0xFA);
+ const DIM: Rgb = (0xB8, 0x9C, 0xC0);
+ 
+ const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
+diff --git a/locales/de.json b/locales/de.json
+index 1e77781..2058364 100644
+--- a/locales/de.json
++++ b/locales/de.json
+@@ -172,7 +172,7 @@
+         "look.text.medium": "Mittel",
+         "look.text.small": "Klein",
+         "look.text.xlarge": "Sehr groß",
+-        "look.title": "LARP EINSTELLUNGEN",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "1 Stufe tiefer",
+         "menu.choice.2_levels_down": "2 Stufen tiefer",
+         "menu.choice.auto": "auto",
+@@ -204,7 +204,7 @@
+         "menu.page_about.untested": "Vom Titel gelesen; Wirkung auf diesem System unbekannt.",
+         "menu.status.no_hooks": "Keine Hooks für diesen Build: Spieleinstellungen bleiben unverändert.",
+         "menu.status.this_run": "Dieser Lauf: {0}.",
+-        "menu.title": "Einstellungen",
++        "menu.title": "Donnie | Einstellungen",
+         "menu.value.default": "Standard",
+         "menu.value.title": "Titel",
+         "menu.when.env": "Umgebung",
+diff --git a/locales/en.json b/locales/en.json
+index 0078a94..c02b1c6 100644
+--- a/locales/en.json
++++ b/locales/en.json
+@@ -169,7 +169,7 @@
+         "look.text.medium": "Medium",
+         "look.text.small": "Small",
+         "look.text.xlarge": "Extra large",
+-        "look.title": "LARP SETTINGS",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "1 level down",
+         "menu.choice.2_levels_down": "2 levels down",
+         "menu.choice.auto": "auto",
+@@ -201,7 +201,7 @@
+         "menu.page_about.untested": "Read by the title; their effect on this host is not known.",
+         "menu.status.no_hooks": "No hooks for this build: the title's settings are not changed.",
+         "menu.status.this_run": "This run: {0}.",
+-        "menu.title": "Settings",
++        "menu.title": "Donnie | Settings",
+         "menu.value.default": "default",
+         "menu.value.title": "title",
+         "menu.when.env": "environment",
+diff --git a/locales/es.json b/locales/es.json
+index 3790305..c9e65e6 100644
+--- a/locales/es.json
++++ b/locales/es.json
+@@ -170,7 +170,7 @@
+         "look.text.medium": "Mediano",
+         "look.text.small": "Pequeño",
+         "look.text.xlarge": "Muy grande",
+-        "look.title": "LARP AJUSTES",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "1 nivel menos",
+         "menu.choice.2_levels_down": "2 niveles menos",
+         "menu.choice.auto": "auto",
+@@ -202,7 +202,7 @@
+         "menu.page_about.untested": "Las lee el juego; no se sabe su efecto en este equipo.",
+         "menu.status.no_hooks": "Sin enganches para esta versión: no se cambian los ajustes del juego.",
+         "menu.status.this_run": "En esta sesión: {0}.",
+-        "menu.title": "Ajustes",
++        "menu.title": "Donnie | Ajustes",
+         "menu.value.default": "Por defecto",
+         "menu.value.title": "Por defecto",
+         "menu.when.env": "entorno",
+diff --git a/locales/fr.json b/locales/fr.json
+index 4aca447..d877c82 100644
+--- a/locales/fr.json
++++ b/locales/fr.json
+@@ -172,7 +172,7 @@
+         "look.text.medium": "Moyen",
+         "look.text.small": "Petit",
+         "look.text.xlarge": "Très grand",
+-        "look.title": "LARP PARAMÈTRES",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "1 niveau en moins",
+         "menu.choice.2_levels_down": "2 niveaux en moins",
+         "menu.choice.auto": "auto",
+@@ -204,7 +204,7 @@
+         "menu.page_about.untested": "Lu par le titre ; effet exact sur cet hôte inconnu.",
+         "menu.status.no_hooks": "Aucun hook pour cette version : les paramètres du titre ne sont pas modifiés.",
+         "menu.status.this_run": "Cette session : {0}.",
+-        "menu.title": "Paramètres",
++        "menu.title": "Donnie | Paramètres",
+         "menu.value.default": "défaut",
+         "menu.value.title": "titre",
+         "menu.when.env": "environnement",
+diff --git a/locales/pl.json b/locales/pl.json
+index 0fde05f..27fd1e8 100644
+--- a/locales/pl.json
++++ b/locales/pl.json
+@@ -168,7 +168,7 @@
+         "look.text.medium": "Średni",
+         "look.text.small": "Mały",
+         "look.text.xlarge": "Bardzo duży",
+-        "look.title": "LARP USTAWIENIA",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "1 poziom niżej",
+         "menu.choice.2_levels_down": "2 poziomy niżej",
+         "menu.choice.auto": "auto",
+@@ -200,7 +200,7 @@
+         "menu.page_about.untested": "Odczytywane przez grę; wpływ na tym systemie nieznany.",
+         "menu.status.no_hooks": "Brak hooków dla tej wersji: ustawienia gry nie są zmieniane.",
+         "menu.status.this_run": "Ta sesja: {0}.",
+-        "menu.title": "Ustawienia",
++        "menu.title": "Donnie | Ustawienia",
+         "menu.value.default": "domyślne",
+         "menu.value.title": "gry",
+         "menu.when.env": "środowisko",
+diff --git a/locales/pt-BR.json b/locales/pt-BR.json
+index 45c54e1..dde6a54 100644
+--- a/locales/pt-BR.json
++++ b/locales/pt-BR.json
+@@ -168,7 +168,7 @@
+         "look.text.medium": "Médio",
+         "look.text.small": "Pequeno",
+         "look.text.xlarge": "Muito grande",
+-        "look.title": "CONFIGURAÇÕES DO LARP",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "1 nível abaixo",
+         "menu.choice.2_levels_down": "2 níveis abaixo",
+         "menu.choice.auto": "automático",
+@@ -200,7 +200,7 @@
+         "menu.page_about.untested": "O jogo as lê; o efeito delas neste host é desconhecido.",
+         "menu.status.no_hooks": "Sem hooks nesta build: as configurações do jogo não são alteradas.",
+         "menu.status.this_run": "Nesta execução: {0}.",
+-        "menu.title": "Configurações",
++        "menu.title": "Donnie | Configurações",
+         "menu.value.default": "padrão",
+         "menu.value.title": "jogo",
+         "menu.when.env": "ambiente",
+diff --git a/locales/tr.json b/locales/tr.json
+index 5eac4dc..f248297 100644
+--- a/locales/tr.json
++++ b/locales/tr.json
+@@ -169,7 +169,7 @@
+         "look.text.medium": "Orta",
+         "look.text.small": "Küçük",
+         "look.text.xlarge": "Çok büyük",
+-        "look.title": "LARP AYARLAR",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "1 seviye düşük",
+         "menu.choice.2_levels_down": "2 seviye düşük",
+         "menu.choice.auto": "oto",
+@@ -201,7 +201,7 @@
+         "menu.page_about.untested": "Oyun tarafından okunur; bu sistemdeki etkisi bilinmiyor.",
+         "menu.status.no_hooks": "Bu sürüm için hook yok: oyun ayarları değiştirilmiyor.",
+         "menu.status.this_run": "Bu oturum: {0}.",
+-        "menu.title": "Ayarlar",
++        "menu.title": "Donnie | Ayarlar",
+         "menu.value.default": "varsayılan",
+         "menu.value.title": "oyun",
+         "menu.when.env": "ortam",
+diff --git a/locales/zh-CN.json b/locales/zh-CN.json
+index 539aa19..06428e3 100644
+--- a/locales/zh-CN.json
++++ b/locales/zh-CN.json
+@@ -172,7 +172,7 @@
+         "look.text.medium": "中",
+         "look.text.small": "小",
+         "look.text.xlarge": "特大",
+-        "look.title": "LARP 设置",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "降 1 级",
+         "menu.choice.2_levels_down": "降 2 级",
+         "menu.choice.auto": "自动",
+@@ -204,7 +204,7 @@
+         "menu.page_about.untested": "游戏会读取，但在本机上的实际效果未知。",
+         "menu.status.no_hooks": "当前版本无挂钩：不会更改游戏设置。",
+         "menu.status.this_run": "本次运行：{0}。",
+-        "menu.title": "设置",
++        "menu.title": "Donnie | 设置",
+         "menu.value.default": "默认",
+         "menu.value.title": "游戏原值",
+         "menu.when.env": "环境变量",
+diff --git a/locales/zh-TW.json b/locales/zh-TW.json
+index 90c56f6..af05365 100644
+--- a/locales/zh-TW.json
++++ b/locales/zh-TW.json
+@@ -171,7 +171,7 @@
+         "look.text.medium": "中",
+         "look.text.small": "小",
+         "look.text.xlarge": "特大",
+-        "look.title": "LARP 設定",
++        "look.title": "Donnie",
+         "menu.choice.1_level_down": "降 1 級",
+         "menu.choice.2_levels_down": "降 2 級",
+         "menu.choice.auto": "自動",
+@@ -203,7 +203,7 @@
+         "menu.page_about.untested": "遊戲會讀取，但在本機上的實際效果未知。",
+         "menu.status.no_hooks": "目前版本無掛鉤：不會變更遊戲設定。",
+         "menu.status.this_run": "本次執行：{0}。",
+-        "menu.title": "設定",
++        "menu.title": "Donnie | 設定",
+         "menu.value.default": "預設",
+         "menu.value.title": "遊戲原值",
+         "menu.when.env": "環境變數",

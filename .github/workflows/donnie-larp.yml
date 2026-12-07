@@ -1,0 +1,39 @@
+name: Donnie larp build artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/donnie-larp]
+    paths: ['larp/**', '.github/workflows/donnie-larp.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        gpu: [nvidia, amd]
+    steps:
+      # Match this repository's existing SHA-256 checkout; GitHub fetches refs,
+      # not the translated SHA-256 object id used by the workflow event.
+      - name: Checkout SHA-256 repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q --depth=1 origin "+$GITHUB_REF:refs/remotes/origin/build"
+          git checkout -q --detach refs/remotes/origin/build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Distribution tests
+        run: python -m unittest discover -s larp/tests -v
+      - name: Build pinned engine and matching FULL package
+        shell: pwsh
+        run: |
+          python larp/distribution.py --gpu ${{ matrix.gpu }} --workspace "$env:RUNNER_TEMP/runtime" --dependencies "$env:RUNNER_TEMP/dependencies" --output "$env:RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donnie-larp-${{ matrix.gpu }}
+          path: ${{ runner.temp }}/packages/*
+          if-no-files-found: error
