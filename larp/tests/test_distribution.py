@@ -9,6 +9,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[1]
 
 class DistributionTests(unittest.TestCase):
+    def test_partial_replacement_shaders_are_rejected(self):
+        import distribution as d
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            import subprocess
+            subprocess.run(['git', 'init', '-q', str(source)], check=True)
+            full = source / 'full.zip'
+            with zipfile.ZipFile(full, 'w') as archive:
+                archive.writestr('Larp/bin/larp.exe', b'upstream')
+            (source / 'target/release').mkdir(parents=True)
+            (source / 'target/release/larp.exe').write_bytes(b'new')
+            (source / 'target/shader-replace').mkdir()
+            (source / 'target/shader-replace/one.dxil').write_bytes(b'compiled')
+            original = d.PINS['amd']['sha256']
+            try:
+                d.PINS['amd']['sha256'] = d.digest(full)
+                with self.assertRaisesRegex(ValueError, 'Expected 176 replacement shaders'):
+                    d.package('amd', full, source, source / 'output')
+            finally:
+                d.PINS['amd']['sha256'] = original
+
     def test_corrupt_dependency_is_rejected_before_packaging(self):
         import distribution as d
         with tempfile.TemporaryDirectory() as folder:
