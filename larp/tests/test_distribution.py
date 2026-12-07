@@ -9,6 +9,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[1]
 
 class DistributionTests(unittest.TestCase):
+    def test_complete_package_preserves_dependencies_and_disjoint_release_prefix(self):
+        import distribution as d
+        import subprocess
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            subprocess.run(['git', 'init', '-q', str(source)], check=True)
+            (source / 'LICENSE').write_text('fixture source license')
+            subprocess.run(['git', 'add', 'LICENSE'], cwd=source, check=True)
+            (source / 'target/release').mkdir(parents=True)
+            (source / 'target/release/larp.exe').write_bytes(b'new branded runtime')
+            full = source / 'full.zip'
+            with zipfile.ZipFile(full, 'w') as archive:
+                archive.writestr('Larp/bin/larp.exe', b'old runtime')
+                archive.writestr('Larp/bin/fsr/vendor.dll', b'vendor bytes')
+                archive.writestr('Larp/bin/shader-replace/0.dxil', 'compiled 0')
+                for index in range(1, 174):
+                    archive.writestr(f'Larp/bin/shader-replace/heap/{index}.dxil', f'compiled {index}')
+            original = d.PINS['nvidia']['sha256']
+            try:
+                d.PINS['nvidia']['sha256'] = d.digest(full)
+                d.seed_shaders('nvidia', full, source)
+                package = d.package('nvidia', full, source, source / 'output')
+                with zipfile.ZipFile(package) as archive:
+                    self.assertEqual(archive.read('bin/larp.exe'), b'new branded runtime')
+                    self.assertEqual(archive.read('bin/fsr/vendor.dll'), b'vendor bytes')
+                    self.assertEqual(archive.read('source/larp/LICENSE'), b'fixture source license')
+                    provenance = json.loads(archive.read('DONNIE-PROVENANCE.json'))
+                    self.assertEqual(provenance['release_tag_prefix'], 'donnielarp-nvidia-')
+                    self.assertFalse(provenance['release_tag_prefix'].startswith('donnie-'))
+                    self.assertEqual(provenance['replacement_shaders'], 'verified upstream FULL bytes')
+            finally:
+                d.PINS['nvidia']['sha256'] = original
+
     def test_verified_shader_seed_preserves_exact_bytes_and_variants(self):
         import distribution as d
         self.assertTrue(hasattr(d, 'seed_shaders'), 'verified upstream shader reuse is missing')

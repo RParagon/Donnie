@@ -47,7 +47,8 @@ Never publish an executable without the corresponding source in this package.
 
 Outputs are `donnie-larp-v1.2.0-windows-nvidia.zip` and
 `donnie-larp-v1.2.0-windows-amd.zip`. Future releases in RParagon/Donnie use
-`donnie-larp-nvidia-` and `donnie-larp-amd-` tag prefixes. This workflow uploads
+`donnielarp-nvidia-` and `donnielarp-amd-` tag prefixes, disjoint from legacy
+launchers' `donnie-` release matching. This workflow uploads
 review artifacts only; it does not create tags or publish releases.
 
 ## Launcher contract and isolation audit

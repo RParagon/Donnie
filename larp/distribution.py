@@ -88,7 +88,7 @@ def package(gpu, full, source, output):
         'executable_sha256': digest(exe),
         'build_command': 'cargo build --release --locked -p larp',
         'replacement_shaders': 'verified upstream FULL bytes' if reused else 'compiled from pinned source with DXC',
-        'release_tag_prefix': f'donnie-larp-{gpu}-',
+        'release_tag_prefix': f'donnielarp-{gpu}-',
     }
     # Complete corresponding source (including upstream Cargo.lock and third party notices).
     tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=source).decode().split('\0')
