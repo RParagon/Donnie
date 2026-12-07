@@ -13,7 +13,16 @@ jobs:
       matrix:
         gpu: [nvidia, amd]
     steps:
-      - uses: actions/checkout@v4
+      # Match this repository's existing SHA-256 checkout; GitHub fetches refs,
+      # not the translated SHA-256 object id used by the workflow event.
+      - name: Checkout SHA-256 repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q --depth=1 origin "+$GITHUB_REF:refs/remotes/origin/build"
+          git checkout -q --detach refs/remotes/origin/build
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
