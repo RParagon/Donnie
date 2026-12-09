@@ -23,17 +23,25 @@ upstream fica como segunda fonte.
 ## O que muda em relação ao larp v1.3.0
 
 Os patches ficam em `patches/<gpu>/` (`.patch.txt`, pela política de arquivos do repositório), um commit cada, aplicados com `git am` em ordem. Cada mudança de comportamento
-tem a sua chave e vem ligada por padrão.
+tem a sua chave e vem ligada por padrão, menos a nº 1, desligada desde a 1.0.1 (ver abaixo).
 
 | # | Mudança | Por quê (painel do launcher, 7 dias) | Chave para desligar |
 |---|---|---|---|
-| 1 | Memória em streaming: categorias pequenas (até 32 MiB) mantêm o orçamento, e o jogo pausado pode passar de um orçamento baixo em até 384 MiB (do larp-amd do iceboerg00, 730235c) | `larp.exe+0x2279daa`, a queda mais comum (241): em todos os logs vistos o orçamento tinha sido baixado para 1500–2000 MB, as categorias pequenas encolhiam para 0,4–6 MB, e havia dezenas de milhões de recusas por minuto | `DONNIE_ALPHA_STREAM_SMALL=0`, `DONNIE_ALPHA_PAUSE_LOAN=0` |
+| 1 | Memória em streaming: categorias pequenas (até 32 MiB) mantêm o orçamento, e o jogo pausado pode passar de um orçamento baixo em até 384 MiB (do larp-amd do iceboerg00, 730235c) | `larp.exe+0x2279daa`, a queda mais comum (241): em todos os logs vistos o orçamento tinha sido baixado para 1500–2000 MB, as categorias pequenas encolhiam para 0,4–6 MB, e havia dezenas de milhões de recusas por minuto | **desligada desde a 1.0.1**; para ligar: `DONNIE_ALPHA_STREAM_SMALL=1`, `DONNIE_ALPHA_PAUSE_LOAN=1` |
 | 2 | AMD: no máximo 8 compiladores de pipeline por padrão, também com o jogo no menu (só NVIDIA: a base AMD já tem) | quedas no compilador do driver AMD com muitas pipelines ao mesmo tempo | `DONNIE_ALPHA_AMD_WORKERS=0`; `LARP_PRELOAD_THREADS` continua mandando |
 | 3 | Proteção (SEH) em volta do `Create*PipelineState` do driver: uma pipeline que derruba o compilador é recusada, e o jogo segue (iceboerg00, fdfe2bd) | `amdxc64.dll+0x861b9f` (52 quedas) | `LARP_COMPILER_GUARD=0` |
 | 4 | Orçamento de posicionamento reservado de forma atômica (iceboerg00, b53f699e) | duas threads podiam passar do orçamento ao mesmo tempo | — (correção pura) |
 | 5 | Mapas e desmapas de tiles na fila gráfica depois das cópias já enviadas (iceboerg00, be97eb58) | corrida que a camada de debug do D3D12 aponta antes de falhas de página (issue 698) | `LARP_TILES_AFTER_COPIES=0` |
 | 6 | Na partida, para com o motivo quando faltam DLLs do próprio jogo ao lado do executável | `larp.exe+0x2237178` (177 quedas): todos os logs com dezenas de imports faltando e título `00000000`, uma cópia do jogo incompleta | `DONNIE_ALPHA_ALLOW_MISSING=1` |
 | 7 | Visual do Donnie no menu F10 (painel ameixa, faixa rosa e laranja, título "DONNIE ALPHA"), na janela, no log e no terminal; abre pelo Launcher do Rafa (`LAUNCHERDORAFA_DONNIE=1`, ou `DONNIE_DEV=1`) | identidade do Donnie; erros do Alpha separados dos do larp no painel | — |
+
+### 1.0.1: a nº 1 volta ao comportamento do larp
+
+No primeiro dia da 1.0.0, o painel do launcher mostrou o Alpha pior que o larp v1.3.0, e a diferença ficou nas placas
+de 8 GB (RX 6600: 53% das partidas caíram, contra 16% no larp; RX 7600: 37% contra 17%; RTX 3050/3060: 33% contra
+14–16%), enquanto as placas grandes foram bem (RX 9070 XT: 0 de 5). A nº 1 é a única mudança que só age com o
+orçamento de streaming baixado, o que o larp faz sozinho em placas com menos de 10 GiB. Por isso a 1.0.1 desliga só
+ela (uma mudança por versão) e o resto fica igual, para o painel dizer se era ela.
 
 Ficaram de fora por já estarem no larp v1.3.0: o slot da estrutura de RT, o `give_back`, os saves e a reserva abaixo
 de 4 GiB. O "device removed" (`0x887A0005`) nas AMD ainda não tem correção: precisa de teste em jogo.

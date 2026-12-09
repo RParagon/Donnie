@@ -5,8 +5,8 @@ Subject: [PATCH 1/6] Streamed memory: small categories keep their budget, and
  a paused title may pass a lowered one
 
 Donnie Alpha: ported onto larp v1.3.0 (the pause checks of mousehook come with it, read for the known build
-whether or not the mouse camera hook goes in); DONNIE_ALPHA_STREAM_SMALL=0 and DONNIE_ALPHA_PAUSE_LOAN=0 turn
-the two parts off. In the Launcher do Rafa panel this matches larp's most common stop, +0x2279daa (241 crashes
+whether or not the mouse camera hook goes in); since 1.0.1 both parts are off by default (the Alpha did worse
+than larp on 8 GB cards): DONNIE_ALPHA_STREAM_SMALL=1 and DONNIE_ALPHA_PAUSE_LOAN=1 turn them on. In the Launcher do Rafa panel this matches larp's most common stop, +0x2279daa (241 crashes
 in 7 days, every sampled log with the budget at 1500-2000 MB and the small categories at 0.4-6 MB).
 
 With the stream budget lowered (by the launch, or on cards under 10 GiB automatically to a third of the
@@ -37,7 +37,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 167 insertions(+), 8 deletions(-)
 
 diff --git a/crates/larp-gpu/src/pager.rs b/crates/larp-gpu/src/pager.rs
-index 211e3b22..4431094b 100644
+index 211e3b22..8dc56e5b 100644
 --- a/crates/larp-gpu/src/pager.rs
 +++ b/crates/larp-gpu/src/pager.rs
 @@ -132,6 +132,47 @@ static ASKED: AtomicU64 = AtomicU64::new(0);
@@ -74,11 +74,11 @@ index 211e3b22..4431094b 100644
 +    paused
 +}
 +
-+/// Whether a paused title may pass a lowered budget ([`PAUSE_LOAN`]); `DONNIE_ALPHA_PAUSE_LOAN=0` turns it off
++/// Whether a paused title may pass a lowered budget ([`PAUSE_LOAN`]); `DONNIE_ALPHA_PAUSE_LOAN=1` turns it on
 +/// (read once).
 +fn pause_loan() -> bool {
 +    static ON: OnceLock<bool> = OnceLock::new();
-+    *ON.get_or_init(|| std::env::var("DONNIE_ALPHA_PAUSE_LOAN").map_or(true, |v| v.trim() != "0"))
++    *ON.get_or_init(|| std::env::var("DONNIE_ALPHA_PAUSE_LOAN").map_or(false, |v| v.trim() == "1"))
 +}
 +
 +/// Registers the question whether the title is on a pause menu, the map or a front-end screen.
@@ -97,9 +97,9 @@ index 211e3b22..4431094b 100644
 +    // finished loading, larp-amd issue 376; oloStar1337's analysis there).
 +    // Donnie Alpha: the larp panel's most common stop (`+0x2279daa`, about two minutes in, with the pool at a
 +    // budget of 1500 to 2000 MB and tens of millions of refusals a minute) came with these categories lowered
-+    // to 0.4 to 6 MB. `DONNIE_ALPHA_STREAM_SMALL=0` lowers them in the pool's ratio again, as larp does.
++    // to 0.4 to 6 MB. Off by default since 1.0.1 (as larp does); `DONNIE_ALPHA_STREAM_SMALL=1` keeps them.
 +    const SMALL_CATEGORY: u64 = 32 << 20;
-+    let keep_small = std::env::var("DONNIE_ALPHA_STREAM_SMALL").map_or(true, |v| v.trim() != "0");
++    let keep_small = std::env::var("DONNIE_ALPHA_STREAM_SMALL").map_or(false, |v| v.trim() == "1");
 +    let mut protected = 0;
      let mut categories = [[0u64; 2]; CATEGORIES];
      for (i, c) in categories.iter_mut().enumerate() {
