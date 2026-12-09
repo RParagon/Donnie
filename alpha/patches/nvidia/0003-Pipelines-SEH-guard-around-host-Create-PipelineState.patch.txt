@@ -419,7 +419,7 @@ index e9e6e5a0..deafd892 100644
              None => HostPipeline::new(&self.shaders, self.graphics.as_deref(), false),
              Some(base) => {
 diff --git a/docs/environment-variables.md b/docs/environment-variables.md
-index 990e14fb..2a94b097 100644
+index 990e14fb..06053292 100644
 --- a/docs/environment-variables.md
 +++ b/docs/environment-variables.md
 @@ -176,3 +176,8 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
@@ -429,5 +429,5 @@ index 990e14fb..2a94b097 100644
 +| `LARP_COMPILER_GUARD` | `0`/`off`, `1`/`on` | `1` on AMD GPUs, `0` elsewhere | Donnie Alpha (from the larp-amd fork, pull request 584): wraps host D3D12 `Create*PipelineState` calls in an MSVC SEH guard (`seh_guard.c`) that catches driver shader-compiler faults (access violation, illegal instruction, uncaught C++ exception), logs the faulting `module+rva` with the title pipeline key, blob key and shader hashes, and skips that pipeline instead of ending the process. Not part of the shader cache key. |
 +| `LARP_LOG_PIPELINE_COMPILE` | `1`/`stderr` or `<file path>` | unset (off) | Writes and flushes a `pipeline-compile` line (thread, mode, kind, pipeline key, blob key, shader hashes) right before every host `Create*PipelineState` call, plus `pipeline-compile-CRASH` lines when `LARP_COMPILER_GUARD` catches a fault. |
 +| `DONNIE_ALPHA_AMD_WORKERS` | `0` to disable | on | Donnie Alpha: on an AMD card the default pipeline workers (steady and while held) are at most 8. `LARP_PRELOAD_THREADS` wins. |
-+| `DONNIE_ALPHA_STREAM_SMALL` | `0` to disable | on | Donnie Alpha: with the stream budget lowered, the title's categories of 32 MiB or less keep their own budget instead of being lowered in the pool's ratio. |
-+| `DONNIE_ALPHA_PAUSE_LOAN` | `0` to disable | on | Donnie Alpha: on a pause menu, the map or a front-end screen with a player in the world, a hand-out may pass a lowered stream budget by up to 384 MiB (never past the title's own). |
++| `DONNIE_ALPHA_STREAM_SMALL` | `1` to enable | off | Donnie Alpha: with the stream budget lowered, the title's categories of 32 MiB or less keep their own budget instead of being lowered in the pool's ratio. |
++| `DONNIE_ALPHA_PAUSE_LOAN` | `1` to enable | off | Donnie Alpha: on a pause menu, the map or a front-end screen with a player in the world, a hand-out may pass a lowered stream budget by up to 384 MiB (never past the title's own). |

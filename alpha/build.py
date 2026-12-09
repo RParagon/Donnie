@@ -172,9 +172,10 @@ Menu do jogo: F10.
 
 Nenhum arquivo do jogo vem aqui: e preciso a sua propria copia.
 
-O que muda em relacao ao larp v1.3.0 (cada item tem a sua chave, ligada por padrao):
+O que muda em relacao ao larp v1.3.0 (cada item tem a sua chave):
 - Memoria em streaming: categorias pequenas mantem o orcamento, e o jogo pausado
-  pode passar de um orcamento baixo  (DONNIE_ALPHA_STREAM_SMALL=0, DONNIE_ALPHA_PAUSE_LOAN=0)
+  pode passar de um orcamento baixo. Desligado por padrao desde a 1.0.1, como no larp
+  (para ligar: DONNIE_ALPHA_STREAM_SMALL=1, DONNIE_ALPHA_PAUSE_LOAN=1)
 - AMD: no maximo 8 compiladores de pipeline por padrao  (DONNIE_ALPHA_AMD_WORKERS=0)
 - Protecao em volta do compilador do driver  (LARP_COMPILER_GUARD=0)
 - Orcamento de posicionamento reservado de forma atomica
