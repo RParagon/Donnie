@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TibixDev <tibix@fhs.sh>
+Date: Tue, 8 Dec 2026 08:20:23 +0100
+Subject: [PATCH 3/6] fix(gpu): reserve the local placement budget atomically
+ (pull request 727)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit b53f699e00b9fe15c2f90522a6b7359d0f9950d2)
+(cherry picked from commit 1662f85b2756c1e99ec632761b261af3c9baf43a)
+---
+ crates/larp-gpu/src/cardmem.rs | 36 +++++++++++++++++++++++++++++-----
+ 1 file changed, 31 insertions(+), 5 deletions(-)
+
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index 2b8db2ca..5772621b 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -247,11 +247,14 @@ pub(crate) fn may_grow(bytes: u64) -> bool {
+ /// counted with the use: a load makes many copies between two looks.
+ pub(crate) fn may_place(bytes: u64) -> bool {
+     let Some(f) = figures() else { return true };
+-    let may = f.used + PLACED_SINCE.load(Relaxed) + bytes <= f.budget / 10 * 8;
+-    if may {
+-        PLACED_SINCE.fetch_add(bytes, Relaxed);
+-    }
+-    may
++    reserve_placement(&PLACED_SINCE, f.used, f.budget / 10 * 8, bytes)
++}
++
++fn reserve_placement(placed: &AtomicU64, used: u64, limit: u64, bytes: u64) -> bool {
++    placed.fetch_update(Relaxed, Relaxed, |current| {
++        let next = current.checked_add(bytes)?;
++        (next <= limit.checked_sub(used)?).then_some(next)
++    }).is_ok()
+ }
+ 
+ /// Whether the host copies of the title's alias pool share memory as the
+@@ -420,3 +423,26 @@ mod tests {
+         assert!(!packs_on(false, true, gb(6)));
+     }
+ }
++
++#[cfg(test)]
++mod placement_budget_tests {
++    use super::*;
++
++    #[test]
++    fn only_one_racing_request_can_take_the_last_bytes() {
++        let placed = AtomicU64::new(0);
++        let barrier = std::sync::Barrier::new(8);
++        let winners = std::thread::scope(|s| {
++            let workers: Vec<_> = (0..8).map(|_| s.spawn(|| {
++                barrier.wait();
++                reserve_placement(&placed, 16, 24, 8)
++            })).collect();
++            workers.into_iter().map(|w| usize::from(w.join().unwrap())).sum::<usize>()
++        });
++        assert_eq!(winners, 1);
++        assert_eq!(placed.load(Relaxed), 8);
++        assert!(!reserve_placement(&placed, 25, 24, 0));
++        assert!(!reserve_placement(&placed, 0, u64::MAX, u64::MAX));
++        assert_eq!(placed.load(Relaxed), 8);
++    }
++}

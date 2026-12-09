@@ -1,0 +1,140 @@
+# Donnie Alpha: compila os pacotes do Donnie Alpha (NVIDIA e AMD) e publica a release.
+#
+# O Donnie Alpha é a pasta alpha/ deste repositório: o larp v1.3.0 (LarpCity, GPL-3.0-or-later) fixado por commit e
+# por SHA-256 (alpha/upstream.json), com a série de patches de alpha/patches/<gpu>/ (correções que o painel do launcher
+# pediu e o visual do Donnie). O Donnie beta (raiz) e o Donnie AMD (amd/) não mudam.
+#
+# Run workflow (Actions > "Donnie Alpha: versão") com a versão, que tem de ser a de alpha/version.txt. Sai a release
+# donniealpha-v<versão> (a tag NÃO começa com "donnie-": o launcher procura as do Donnie beta por esse começo) com:
+#   donnie-alpha-<versão>-windows-nvidia.zip   bin\donnie-alpha.exe e o que o FULL do larp traz (D3D12, DLSS, FSR,
+#   donnie-alpha-<versão>-windows-amd.zip      shader-replace), o código completo em source\, DONNIE-ALPHA.json
+#   SHA256SUMS.txt
+# Nenhum arquivo do jogo. Sem "publicar": só compila e deixa os pacotes nos artefatos (teste).
+name: "Donnie Alpha: versão"
+run-name: "Donnie Alpha ${{ inputs.versao || 'teste' }}${{ inputs.publicar && ' (publicar)' || ' (teste)' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão (a de alpha/version.txt, ex.: 1.0.0)'
+        required: true
+      publicar:
+        description: 'Publicar a release (o launcher passa a oferecer esta versão)'
+        type: boolean
+        default: false
+  # Um push que muda o Donnie Alpha compila um pacote de teste (nunca publica).
+  push:
+    branches: [main, donnie-alpha]
+    paths: ['alpha/**', '.github/workflows/donnie-alpha-versao.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      # O repositório é SHA-256: o actions/checkout busca pelo hash e falha ("couldn't find remote ref").
+      - name: Código (repositório SHA-256)
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q --depth=1 origin "+$GITHUB_REF:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Versão
+        env:
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          set -euo pipefail
+          arquivo="$(tr -d '[:space:]' < alpha/version.txt)"
+          if [ -n "$VERSAO" ] && [ "$VERSAO" != "$arquivo" ]; then
+            echo "a versão pedida ($VERSAO) não é a de alpha/version.txt ($arquivo)"; exit 1
+          fi
+      - name: Testes do build
+        run: python -m unittest discover -s alpha/tests -v
+
+  build:
+    needs: testes
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [nvidia, amd]
+    steps:
+      - name: Código (repositório SHA-256)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 fetch -q --depth=1 origin "+$GITHUB_REF:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # O Rust da versão que o larp fixa (rust-toolchain.toml dele: 1.98.1).
+      - run: rustup toolchain install 1.98.1 --profile minimal --target x86_64-pc-windows-msvc
+      - name: Compilar e montar o pacote
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python alpha/build.py --gpu ${{ matrix.gpu }} --workspace "$env:RUNNER_TEMP\ws" --dependencies "$env:RUNNER_TEMP\deps" --output "$env:RUNNER_TEMP\out"
+          if ($LASTEXITCODE) { throw 'build.py falhou' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: donnie-alpha-${{ matrix.gpu }}
+          path: |
+            ${{ runner.temp }}/out/*.zip
+            ${{ runner.temp }}/out/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+      # Depois do upload: o pacote fica para olhar mesmo se um teste falhar; sem o job verde nada é publicado.
+      # Os testes dos crates que a série muda e que rodam sem placa de vídeo.
+      - name: Testes do Donnie Alpha
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/ws/larp-${{ matrix.gpu }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --release --locked -p larp --bin larp -- donnie
+          if ($LASTEXITCODE) { throw 'testes do larp (trava do launcher)' }
+          cargo test --release --locked -p larp-gpu --lib -- pager placement_budget cardmem
+          if ($LASTEXITCODE) { throw 'testes do larp-gpu (memória)' }
+
+  publicar:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publicar }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: donnie-alpha-*
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          set -euo pipefail
+          ls -la
+          test -f "donnie-alpha-$VERSAO-windows-nvidia.zip"
+          test -f "donnie-alpha-$VERSAO-windows-amd.zip"
+          cat donnie-alpha-*.zip.sha256 > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "donniealpha-v$VERSAO" donnie-alpha-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_REF_NAME" --title "Donnie Alpha $VERSAO" \
+            --notes "Donnie Alpha $VERSAO para o Launcher do Rafa, na base do larp v1.3.0 (LarpCity). Abra pelo launcher (port Donnie Alpha, NVIDIA ou AMD). Nenhum arquivo do jogo. Código-fonte completo (GPL-3.0) dentro de cada zip, em source/. O que muda: alpha/README.md."

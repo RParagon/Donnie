@@ -1,0 +1,561 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 04:16:14 +0000
+Subject: [PATCH 6/6] Donnie Alpha: Donnie's look in the F10 menu, window and
+ CLI; opens from the Launcher do Rafa
+
+- F10 menu: Donnie's plum panel, pink/orange brand stripe, night header band with a teal line,
+  title "DONNIE ALPHA" (white + pink), pink->orange help underline, credit to the larp base.
+- Window caption/name, start log line, CLI name and settings export header say Donnie Alpha.
+- donnie.rs: starting the game needs LAUNCHERDORAFA_DONNIE=1 (or DONNIE_DEV=1), as for Donnie;
+  the tools (inspect, translate, zip-logs...) run without it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K3CRpnpWoxwv6i5gthFVnt
+(cherry picked from commit 310f805f3f43018a67a2848cb904b5bae26c48c8)
+---
+ apps/larp/src/donnie.rs               | 91 +++++++++++++++++++++++++++
+ apps/larp/src/main.rs                 | 10 ++-
+ crates/larp-gpu/src/host.rs           |  7 ++-
+ crates/larp-hle/src/settings/look.rs  | 59 ++++++++++++-----
+ crates/larp-hle/src/settings/share.rs |  2 +-
+ locales/de.json                       |  4 +-
+ locales/en.json                       |  4 +-
+ locales/es.json                       |  4 +-
+ locales/fr.json                       |  4 +-
+ locales/it.json                       |  4 +-
+ locales/pl.json                       |  4 +-
+ locales/pt-BR.json                    |  4 +-
+ locales/ru.json                       |  4 +-
+ locales/tr.json                       |  4 +-
+ locales/zh-CN.json                    |  4 +-
+ locales/zh-TW.json                    |  4 +-
+ 16 files changed, 171 insertions(+), 42 deletions(-)
+ create mode 100644 apps/larp/src/donnie.rs
+
+diff --git a/apps/larp/src/donnie.rs b/apps/larp/src/donnie.rs
+new file mode 100644
+index 00000000..716bcf29
+--- /dev/null
++++ b/apps/larp/src/donnie.rs
+@@ -0,0 +1,91 @@
++//! Donnie Alpha: the Launcher do Rafa's port on the base of larp (LarpCity, github.com/larpcity/larp, GPL-3.0).
++//!
++//! **Opens from the Launcher do Rafa.** The launcher sets `LAUNCHERDORAFA_DONNIE=1` when it starts the game,
++//! as for the Donnie port, and is the one that downloads, sets up and follows each run. Started any other way
++//! (a double click on the .exe), Donnie Alpha says so and closes; `DONNIE_DEV=1` lets it start for whoever
++//! develops it. The code stays GPL-3.0: this is a choice of distribution, not a lock. Only the commands that
++//! start the game need it (`run`, or nothing after the name); the tools (`inspect`, `translate`, `zip-logs`...)
++//! run without it.
++
++use std::ffi::OsStr;
++
++/// The variable the Launcher do Rafa sets when it starts the game.
++pub const LAUNCHER_VAR: &str = "LAUNCHERDORAFA_DONNIE";
++/// The one that lets it start without the launcher (development, tests).
++pub const DEV_VAR: &str = "DONNIE_DEV";
++
++/// Whether it may start: from the launcher (`LAUNCHERDORAFA_DONNIE=1`) or in development (`DONNIE_DEV=1`).
++pub fn allowed(launcher: Option<&OsStr>, dev: Option<&OsStr>) -> bool {
++    let on = |v: Option<&OsStr>| v.is_some_and(|v| v == "1");
++    on(launcher) || on(dev)
++}
++
++/// Whether the command starts the game (and so needs the launcher): `run`, or the double click (nothing after
++/// the name). The global `--lang` before the command is passed over.
++pub fn gated<'a>(mut args: impl Iterator<Item = &'a str>) -> bool {
++    loop {
++        match args.next() {
++            None => return true,
++            Some("--lang") => {
++                args.next();
++            }
++            Some(a) if a.starts_with("--lang=") => {}
++            Some(a) => return a.eq_ignore_ascii_case("run"),
++        }
++    }
++}
++
++/// What someone who opened it without the launcher is told.
++pub const ONLY_FROM_LAUNCHER: &str = "O Donnie Alpha abre pelo Launcher do Rafa.\n\n\
++Abra o Launcher do Rafa, escolha o port Donnie Alpha e clique em JOGAR: ele baixa, configura e \
++acompanha tudo para o seu PC.\n\n\
++Donnie Alpha opens from the Launcher do Rafa: open it, pick Donnie Alpha and press PLAY.";
++
++/// Checks the launcher's variable; without it, says so (in a window, and on the terminal) and returns false.
++pub fn check() -> bool {
++    if allowed(std::env::var_os(LAUNCHER_VAR).as_deref(), std::env::var_os(DEV_VAR).as_deref()) {
++        return true;
++    }
++    eprintln!("{ONLY_FROM_LAUNCHER}");
++    #[cfg(windows)]
++    message("Donnie Alpha", ONLY_FROM_LAUNCHER);
++    false
++}
++
++#[cfg(windows)]
++fn message(title: &str, text: &str) {
++    #[link(name = "user32")]
++    unsafe extern "system" {
++        fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
++    }
++    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
++    let (text, title) = (wide(text), wide(title));
++    // SAFETY: two NUL-terminated wide strings that outlive the call; no owner window. MB_ICONINFORMATION.
++    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x40) };
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_starting_the_game_needs_the_launcher() {
++        assert!(gated([].into_iter()));
++        assert!(gated(["run", "game.exe"].into_iter()));
++        assert!(gated(["--lang", "pt-BR", "Run"].into_iter()));
++        assert!(gated(["--lang=en", "run"].into_iter()));
++        assert!(!gated(["zip-logs"].into_iter()));
++        assert!(!gated(["translate", "x"].into_iter()));
++        assert!(!gated(["--help"].into_iter()));
++        assert!(!gated(["--version"].into_iter()));
++    }
++
++    #[test]
++    fn opens_only_from_the_launcher_or_in_development() {
++        let one = Some(OsStr::new("1"));
++        assert!(allowed(one, None));
++        assert!(allowed(None, one));
++        assert!(!allowed(None, None));
++        assert!(!allowed(Some(OsStr::new("0")), Some(OsStr::new(""))));
++    }
++}
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+index 577c2690..b61b88f0 100644
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -7,6 +7,7 @@ mod advisor;
+ mod agility;
+ mod census;
+ mod copyback;
++mod donnie;
+ mod header;
+ mod heap_events;
+ mod hooks;
+@@ -60,9 +61,9 @@ static HEAP: larp_gpu::Counting<mimalloc::MiMalloc> = larp_gpu::Counting(mimallo
+ 
+ #[derive(Parser)]
+ #[command(
+-    name = "larp",
++    name = "donnie-alpha",
+     version,
+-    about = "Run an Xbox Series title natively on Windows"
++    about = "Donnie Alpha (Launcher do Rafa): run an Xbox Series title natively on Windows. Base: larp (GPL-3.0)"
+ )]
+ struct Cli {
+     /// Display language (e.g. en, de, fr, es, pl, pt-BR, ru, tr, zh-CN, zh-TW, auto).
+@@ -213,6 +214,11 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
+ }
+ 
+ fn main() -> Result<()> {
++    // Donnie Alpha: the game starts from the Launcher do Rafa (`donnie`); the tools run without it.
++    let args: Vec<String> = std::env::args().skip(1).collect();
++    if donnie::gated(args.iter().map(String::as_str)) && !donnie::check() {
++        std::process::exit(2);
++    }
+     agility::choose();
+     larp_core::logging::init();
+     larp_tracy::thread_name("larp-main");
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index bfd2f495..c8cefb89 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -3150,7 +3150,7 @@ fn create() -> windows::core::Result<Host> {
+         if crate::slfg::backend_streamline() {
+             crate::slfg::init();
+         }
+-        tracing::info!(build = build_name(), "LarpCity (github.com/larpcity/larp): larp build {}", build_name());
++        tracing::info!(build = build_name(), "Donnie Alpha {} (Launcher do Rafa), on the base of LarpCity (github.com/larpcity/larp) v1.3.0", build_name());
+         let native = !on_wine();
+         // PIX can also launch this process with the GPU capturer already loaded.
+         let pix = native
+@@ -15242,7 +15242,7 @@ impl Meter {
+             self.caption = Some(buffer);
+         }
+         let Some(caption) = &self.caption else { return };
+-        let text = format!(" | LarpCity {} {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame", build_name());
++        let text = format!(" | Donnie Alpha {} {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame", build_name());
+         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+         text.push(0);
+         // Setting the text waits for the window's thread (a title thread,
+@@ -19040,7 +19040,8 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
+         CreateWindowExW(
+             WINDOW_EX_STYLE(0),
+             CLASS,
+-            w!("larp"),
++            // Donnie Alpha: the window's name (its class stays larp's).
++            w!("Donnie Alpha"),
+             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+             CW_USEDEFAULT,
+             CW_USEDEFAULT,
+diff --git a/crates/larp-hle/src/settings/look.rs b/crates/larp-hle/src/settings/look.rs
+index c52dea3c..158d260a 100644
+--- a/crates/larp-hle/src/settings/look.rs
++++ b/crates/larp-hle/src/settings/look.rs
+@@ -979,16 +979,26 @@ pub(super) fn show(s: &State) -> bool {
+ 
+ type Rgb = (u8, u8, u8);
+ 
+-const PLUM_TL: Rgb = (0x5A, 0x2E, 0x63);
+-const PLUM_BL: Rgb = (0x45, 0x24, 0x56);
+-const PLUM_TR: Rgb = (0x92, 0x4D, 0x8A);
+-const PLUM_BR: Rgb = (0x5B, 0x25, 0x65);
++// Donnie Alpha: the Donnie port's colours (RParagon/Donnie docs/marca and its F1 menu, `host/menu.rs`): the
++// night-violet panel in place of larp's plum, the brand's pink, orange and teal, white rows with a pink tint
++// for the one picked. The names stay larp's, so the drawing below reads as before.
++const PLUM_TL: Rgb = (0x2A, 0x1A, 0x3C);
++const PLUM_BL: Rgb = (0x1A, 0x10, 0x26);
++const PLUM_TR: Rgb = (0x3A, 0x1E, 0x5C);
++const PLUM_BR: Rgb = (0x22, 0x12, 0x34);
+ const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
+-const IVORY: Rgb = (0xFB, 0xF3, 0xED);
+-const LILAC: Rgb = (0xD5, 0xA2, 0xD4);
+-const INK: Rgb = (0x24, 0x00, 0x38);
+-const PINK: Rgb = (0xFD, 0x74, 0xAF);
+-const DIM: Rgb = (0xB8, 0x9C, 0xC0);
++const IVORY: Rgb = (0xF7, 0xF3, 0xE8);
++const LILAC: Rgb = (0xFF, 0xC9, 0xE4);
++const INK: Rgb = (0x22, 0x16, 0x30);
++const PINK: Rgb = (0xF3, 0x5D, 0xAA);
++const DIM: Rgb = (0xD6, 0xC8, 0xE4);
++/// The brand's own colours (docs/marca of the Donnie port): rose, orange, teal and the night blue.
++const BRAND_PINK: Rgb = (0xFF, 0x2F, 0x93);
++const BRAND_ORANGE: Rgb = (0xFF, 0x8A, 0x2A);
++const BRAND_TEAL: Rgb = (0x24, 0xD6, 0xC5);
++const BRAND_NIGHT: Rgb = (0x0E, 0x0B, 0x2A);
++/// The overlay behind the reset question.
++const VEIL: Rgb = (0x24, 0x12, 0x34);
+ 
+ const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
+ const HEAD_FACE: &str = "Bahnschrift SemiBold Condensed";
+@@ -1480,8 +1490,22 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+     let help_font = (BODY_FACE, geo.px(25.0), 400);
+     let help_strong = (BODY_FACE, geo.px(25.0), 600);
+ 
+-    // The title and the tabs.
+-    c.text(geo.x(33.0), geo.y(45.0), &v.title, (TITLE_FACE, geo.px(37.0), 400), WHITE);
++    // The title and the tabs. Donnie Alpha: as the Donnie port's F1 menu, a darker band behind them, the
++    // brand's stripe (rose over orange) before the title, its first word white and the rest in the brand's
++    // rose, and a teal line under the band.
++    c.rect(0.0, 0.0, w as f32, geo.y(130.0), BRAND_NIGHT, 0.45, false);
++    c.rect(0.0, geo.y(130.0), w as f32, geo.y(130.0) + geo.s(2.0).max(1.0), BRAND_TEAL, 0.55, true);
++    c.rect(geo.x(33.0), geo.y(24.0), geo.x(40.0), geo.y(45.0), BRAND_PINK, 1.0, true);
++    c.rect(geo.x(33.0), geo.y(45.0), geo.x(40.0), geo.y(66.0), BRAND_ORANGE, 1.0, true);
++    {
++        let title_font = (TITLE_FACE, geo.px(37.0), 400);
++        let (first, rest) = v.title.split_once(' ').unwrap_or((v.title.as_str(), ""));
++        c.text(geo.x(52.0), geo.y(45.0), first, title_font, WHITE);
++        if !rest.is_empty() {
++            let x = geo.x(52.0) + c.width(first, title_font) + geo.s(10.0);
++            c.text(x, geo.y(45.0), rest, title_font, BRAND_PINK);
++        }
++    }
+     // As Darner's tab bar: a narrow strip over the list's width, each tab a light see-through
+     // block as wide as its name, slanted at both sides, the tab shown white with dark letters.
+     // What does not fit is hidden, faded out where it begins; the strip slides so the tab shown
+@@ -1656,7 +1680,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+     let (hx0, hx1): (f32, f32) = (1182.0, 1869.0);
+     let mut hy = top;
+     c.text(geo.x(hx0), geo.y(hy + 35.0), &v.help_title, heading_font, WHITE);
+-    c.rect(geo.x(hx0), geo.y(hy + 63.0), geo.x(hx1), geo.y(hy + 63.0) + line_t, PINK, 0.9, true);
++    c.gradient(geo.x(hx0), geo.y(hy + 63.0), geo.x(hx1), geo.y(hy + 63.0) + line_t.max(geo.s(2.0)), BRAND_PINK, BRAND_ORANGE);
+     hy += 109.0;
+     let step = 39.0;
+     for l in c.wrap(&v.help_text, help_font, geo.s(hx1 - hx0)) {
+@@ -1704,6 +1728,13 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+         right = foot_button(&mut c, geo, right, foot_mid, word, *key, v.pad, foot_px);
+         right -= geo.s(36.0);
+     }
++    // Donnie Alpha: the credit at the foot's left, where no note is: the base and its licence (GPL-3.0).
++    if v.foot_note.is_none() && !v.ask_reset {
++        let f = (BODY_FACE, geo.px(19.0), 400);
++        let credit = "DONNIE ALPHA  \u{00b7}  larp base, GPL-3.0";
++        c.rect(geo.x(33.0), foot_mid - geo.s(9.0), geo.x(37.0), foot_mid + geo.s(9.0), BRAND_TEAL, 1.0, true);
++        c.text(geo.x(46.0), foot_mid, credit, f, DIM);
++    }
+     if let Some(note) = &v.foot_note {
+         let f = (BODY_FACE, geo.px(24.0), 400);
+         let beside = right - geo.x(33.0);
+@@ -1714,7 +1745,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+ 
+     // Reset the tab? Over all of it.
+     if v.ask_reset {
+-        c.rect(0.0, 0.0, w as f32, h as f32, (0x72, 0x3A, 0x60), 1.0, true);
++        c.rect(0.0, 0.0, w as f32, h as f32, VEIL, 1.0, true);
+         let big = (HEAD_FACE, geo.px(80.0), 400);
+         let mut yy = 448.0;
+         for l in c.wrap(&v.words.reset_title, big, geo.s(900.0)) {
+@@ -1722,7 +1753,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+             yy += 86.0;
+         }
+         let ly = yy - 86.0 + 53.0;
+-        c.gradient(geo.x(480.0), geo.y(ly), geo.x(1130.0), geo.y(ly) + geo.s(2.0).max(1.0), PINK, mix_rgb(PINK, (0x72, 0x3A, 0x60), 0.8));
++        c.gradient(geo.x(480.0), geo.y(ly), geo.x(1130.0), geo.y(ly) + geo.s(2.0).max(1.0), BRAND_PINK, BRAND_ORANGE);
+         let mut ty = ly + 45.0;
+         for l in c.wrap(&v.words.reset_text, help_font, geo.s(620.0)) {
+             c.text(geo.x(480.0), geo.y(ty), &l, help_font, WHITE);
+diff --git a/crates/larp-hle/src/settings/share.rs b/crates/larp-hle/src/settings/share.rs
+index 25f92dca..89b6e2b2 100644
+--- a/crates/larp-hle/src/settings/share.rs
++++ b/crates/larp-hle/src/settings/share.rs
+@@ -123,7 +123,7 @@ pub(super) fn snapshot(s: &State) -> Vec<Entry> {
+ /// The export's text.
+ pub(super) fn render(entries: &[Entry]) -> String {
+     let mut out = String::from(
+-        "; LarpCity settings export (F10 menu). Share this file and import it with\n\
++        "; Donnie Alpha settings export (F10 menu). Share this file and import it with\n\
+          ; F10 > Import settings (Picture tab; Display tab in the new look).\n\
+          ; Never in it: folders (pipeline cache), paths, DLLs, device names,\n\
+          ; memory budgets. Unknown keys are ignored and invalid values skipped.\n\n",
+diff --git a/locales/de.json b/locales/de.json
+index 15e20c46..edc48282 100644
+--- a/locales/de.json
++++ b/locales/de.json
+@@ -189,7 +189,7 @@
+         "look.text.medium": "Mittel",
+         "look.text.small": "Klein",
+         "look.text.xlarge": "Sehr groß",
+-        "look.title": "LARPCITY EINSTELLUNGEN",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 Stufe tiefer",
+         "menu.choice.2_levels_down": "2 Stufen tiefer",
+         "menu.choice.auto": "auto",
+@@ -221,7 +221,7 @@
+         "menu.page_about.untested": "Vom Titel gelesen; Wirkung auf diesem System unbekannt.",
+         "menu.status.no_hooks": "Keine Hooks für diesen Build: Spieleinstellungen bleiben unverändert.",
+         "menu.status.this_run": "Dieser Lauf: {0}.",
+-        "menu.title": "Einstellungen",
++        "menu.title": "Donnie Alpha | Einstellungen",
+         "menu.value.default": "Standard",
+         "menu.value.title": "Titel",
+         "menu.when.env": "Umgebung",
+diff --git a/locales/en.json b/locales/en.json
+index 6ffd9888..ec31d070 100644
+--- a/locales/en.json
++++ b/locales/en.json
+@@ -186,7 +186,7 @@
+         "look.text.medium": "Medium",
+         "look.text.small": "Small",
+         "look.text.xlarge": "Extra large",
+-        "look.title": "LARPCITY SETTINGS",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 level down",
+         "menu.choice.2_levels_down": "2 levels down",
+         "menu.choice.auto": "auto",
+@@ -218,7 +218,7 @@
+         "menu.page_about.untested": "Read by the title; their effect on this host is not known.",
+         "menu.status.no_hooks": "No hooks for this build: the title's settings are not changed.",
+         "menu.status.this_run": "This run: {0}.",
+-        "menu.title": "Settings",
++        "menu.title": "Donnie Alpha | Settings",
+         "menu.value.default": "default",
+         "menu.value.title": "title",
+         "menu.when.env": "environment",
+diff --git a/locales/es.json b/locales/es.json
+index ce48987d..1932e0dc 100644
+--- a/locales/es.json
++++ b/locales/es.json
+@@ -187,7 +187,7 @@
+         "look.text.medium": "Mediano",
+         "look.text.small": "Pequeño",
+         "look.text.xlarge": "Muy grande",
+-        "look.title": "LARPCITY AJUSTES",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 nivel menos",
+         "menu.choice.2_levels_down": "2 niveles menos",
+         "menu.choice.auto": "auto",
+@@ -219,7 +219,7 @@
+         "menu.page_about.untested": "Las lee el juego; no se sabe su efecto en este equipo.",
+         "menu.status.no_hooks": "Sin enganches para esta versión: no se cambian los ajustes del juego.",
+         "menu.status.this_run": "En esta sesión: {0}.",
+-        "menu.title": "Ajustes",
++        "menu.title": "Donnie Alpha | Ajustes",
+         "menu.value.default": "Por defecto",
+         "menu.value.title": "Por defecto",
+         "menu.when.env": "entorno",
+diff --git a/locales/fr.json b/locales/fr.json
+index ed1ea5fe..dc3e705b 100644
+--- a/locales/fr.json
++++ b/locales/fr.json
+@@ -189,7 +189,7 @@
+         "look.text.medium": "Moyen",
+         "look.text.small": "Petit",
+         "look.text.xlarge": "Très grand",
+-        "look.title": "LARPCITY PARAMÈTRES",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 niveau en moins",
+         "menu.choice.2_levels_down": "2 niveaux en moins",
+         "menu.choice.auto": "auto",
+@@ -221,7 +221,7 @@
+         "menu.page_about.untested": "Lu par le titre ; effet exact sur cet hôte inconnu.",
+         "menu.status.no_hooks": "Aucun hook pour cette version : les paramètres du titre ne sont pas modifiés.",
+         "menu.status.this_run": "Cette session : {0}.",
+-        "menu.title": "Paramètres",
++        "menu.title": "Donnie Alpha | Paramètres",
+         "menu.value.default": "défaut",
+         "menu.value.title": "titre",
+         "menu.when.env": "environnement",
+diff --git a/locales/it.json b/locales/it.json
+index 7fb2fe95..69deec26 100644
+--- a/locales/it.json
++++ b/locales/it.json
+@@ -186,7 +186,7 @@
+         "look.text.medium": "Media",
+         "look.text.small": "Piccola",
+         "look.text.xlarge": "Molto grande",
+-        "look.title": "IMPOSTAZIONI LARPCITY",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 livello in meno",
+         "menu.choice.2_levels_down": "2 livelli in meno",
+         "menu.choice.auto": "auto",
+@@ -218,7 +218,7 @@
+         "menu.page_about.untested": "Lette dal gioco; il loro effetto su questo host non è noto.",
+         "menu.status.no_hooks": "Nessun hook per questa versione: le impostazioni del gioco non vengono modificate.",
+         "menu.status.this_run": "Questa sessione: {0}.",
+-        "menu.title": "Impostazioni",
++        "menu.title": "Donnie Alpha | Impostazioni",
+         "menu.value.default": "predefinito",
+         "menu.value.title": "gioco",
+         "menu.when.env": "ambiente",
+diff --git a/locales/pl.json b/locales/pl.json
+index 5f35d0c1..a12cc241 100644
+--- a/locales/pl.json
++++ b/locales/pl.json
+@@ -185,7 +185,7 @@
+         "look.text.medium": "Średni",
+         "look.text.small": "Mały",
+         "look.text.xlarge": "Bardzo duży",
+-        "look.title": "USTAWIENIA LARPCITY",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 poziom niżej",
+         "menu.choice.2_levels_down": "2 poziomy niżej",
+         "menu.choice.auto": "auto",
+@@ -217,7 +217,7 @@
+         "menu.page_about.untested": "Odczytywane przez grę; ich działanie na tym komputerze jest nieznane.",
+         "menu.status.no_hooks": "Brak hooków dla tej wersji: ustawienia gry nie są zmieniane.",
+         "menu.status.this_run": "Ta sesja: {0}.",
+-        "menu.title": "Ustawienia",
++        "menu.title": "Donnie Alpha | Ustawienia",
+         "menu.value.default": "domyślne",
+         "menu.value.title": "gry",
+         "menu.when.env": "środowisko",
+diff --git a/locales/pt-BR.json b/locales/pt-BR.json
+index 19e0bb4b..153f5299 100644
+--- a/locales/pt-BR.json
++++ b/locales/pt-BR.json
+@@ -185,7 +185,7 @@
+         "look.text.medium": "Médio",
+         "look.text.small": "Pequeno",
+         "look.text.xlarge": "Muito grande",
+-        "look.title": "CONFIGURAÇÕES DO LARPCITY",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 nível abaixo",
+         "menu.choice.2_levels_down": "2 níveis abaixo",
+         "menu.choice.auto": "automático",
+@@ -217,7 +217,7 @@
+         "menu.page_about.untested": "O jogo as lê; o efeito delas neste host é desconhecido.",
+         "menu.status.no_hooks": "Sem hooks nesta build: as configurações do jogo não são alteradas.",
+         "menu.status.this_run": "Nesta execução: {0}.",
+-        "menu.title": "Configurações",
++        "menu.title": "Donnie Alpha | Configurações",
+         "menu.value.default": "padrão",
+         "menu.value.title": "jogo",
+         "menu.when.env": "ambiente",
+diff --git a/locales/ru.json b/locales/ru.json
+index d7cb8424..03fcd7cc 100644
+--- a/locales/ru.json
++++ b/locales/ru.json
+@@ -183,7 +183,7 @@
+     "look.text.medium": "Средний",
+     "look.text.small": "Мелкий",
+     "look.text.xlarge": "Очень крупный",
+-    "look.title": "НАСТРОЙКИ LARPCITY",
++    "look.title": "DONNIE ALPHA",
+     "menu.choice.1_level_down": "-1 уровень",
+     "menu.choice.2_levels_down": "-2 уровня",
+     "menu.choice.auto": "авто",
+@@ -215,7 +215,7 @@
+     "menu.page_about.untested": "Читается игрой; эффект на этом ПК не проверен.",
+     "menu.status.no_hooks": "Нет хуков для этого билда: настройки игры не меняются.",
+     "menu.status.this_run": "Сейчас: {0}.",
+-    "menu.title": "Настройки",
++    "menu.title": "Donnie Alpha | Настройки",
+     "menu.value.default": "по умолч.",
+     "menu.value.title": "игра",
+     "menu.when.env": "переменная",
+diff --git a/locales/tr.json b/locales/tr.json
+index 0de3153c..12f9a1da 100644
+--- a/locales/tr.json
++++ b/locales/tr.json
+@@ -186,7 +186,7 @@
+         "look.text.medium": "Orta",
+         "look.text.small": "Küçük",
+         "look.text.xlarge": "Çok büyük",
+-        "look.title": "LARPCITY AYARLAR",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "1 seviye düşük",
+         "menu.choice.2_levels_down": "2 seviye düşük",
+         "menu.choice.auto": "oto",
+@@ -218,7 +218,7 @@
+         "menu.page_about.untested": "Oyun tarafından okunur; bu sistemdeki etkisi bilinmiyor.",
+         "menu.status.no_hooks": "Bu sürüm için hook yok: oyun ayarları değiştirilmiyor.",
+         "menu.status.this_run": "Bu oturum: {0}.",
+-        "menu.title": "Ayarlar",
++        "menu.title": "Donnie Alpha | Ayarlar",
+         "menu.value.default": "varsayılan",
+         "menu.value.title": "oyun",
+         "menu.when.env": "ortam",
+diff --git a/locales/zh-CN.json b/locales/zh-CN.json
+index ca3ba4cb..5a197433 100644
+--- a/locales/zh-CN.json
++++ b/locales/zh-CN.json
+@@ -189,7 +189,7 @@
+         "look.text.medium": "中",
+         "look.text.small": "小",
+         "look.text.xlarge": "特大",
+-        "look.title": "LARPCITY 设置",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "降 1 级",
+         "menu.choice.2_levels_down": "降 2 级",
+         "menu.choice.auto": "自动",
+@@ -221,7 +221,7 @@
+         "menu.page_about.untested": "游戏会读取，但在本机上的实际效果未知。",
+         "menu.status.no_hooks": "当前版本无挂钩：不会更改游戏设置。",
+         "menu.status.this_run": "本次运行：{0}。",
+-        "menu.title": "设置",
++        "menu.title": "Donnie Alpha | 设置",
+         "menu.value.default": "默认",
+         "menu.value.title": "游戏原值",
+         "menu.when.env": "环境变量",
+diff --git a/locales/zh-TW.json b/locales/zh-TW.json
+index 046de9cf..89819ec3 100644
+--- a/locales/zh-TW.json
++++ b/locales/zh-TW.json
+@@ -188,7 +188,7 @@
+         "look.text.medium": "中",
+         "look.text.small": "小",
+         "look.text.xlarge": "特大",
+-        "look.title": "LARPCITY 設定",
++        "look.title": "DONNIE ALPHA",
+         "menu.choice.1_level_down": "降 1 級",
+         "menu.choice.2_levels_down": "降 2 級",
+         "menu.choice.auto": "自動",
+@@ -220,7 +220,7 @@
+         "menu.page_about.untested": "遊戲會讀取，但在本機上的實際效果未知。",
+         "menu.status.no_hooks": "目前版本無掛鉤：不會變更遊戲設定。",
+         "menu.status.this_run": "本次執行：{0}。",
+-        "menu.title": "設定",
++        "menu.title": "Donnie Alpha | 設定",
+         "menu.value.default": "預設",
+         "menu.value.title": "遊戲原值",
+         "menu.when.env": "環境變數",

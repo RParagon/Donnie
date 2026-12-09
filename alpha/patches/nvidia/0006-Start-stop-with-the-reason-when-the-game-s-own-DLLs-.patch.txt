@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 04:12:54 +0000
+Subject: [PATCH 6/7] Start: stop with the reason when the game's own DLLs are
+ not beside the executable
+
+An incomplete copy of the game's package (Bink2Scarlett.dll, libHttpClient.GDK.dll, XboxBvhBuilder.dll or
+amd_fidelityfx_loader_xbox.dll left out) left its imports unbound, and the title stopped at its first call
+into one: an 0x80000003 at +0x2237178 within a second, during System Init, with nothing saying why. In the
+Launcher do Rafa panel that is larp's second most common stop (177 crashes in 7 days); every sampled log has
+"72 missing" from those four DLLs, where a whole package binds them all (0 missing).
+
+Now the run stops before the title starts, naming the DLLs and the folder, as the Donnie port does (its
+#930). DONNIE_ALPHA_ALLOW_MISSING=1 starts it anyway.
+---
+ apps/larp/src/run.rs | 33 +++++++++++++++++++++++++++++++--
+ 1 file changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/apps/larp/src/run.rs b/apps/larp/src/run.rs
+index 4f9c459b..5747746c 100644
+--- a/apps/larp/src/run.rs
++++ b/apps/larp/src/run.rs
+@@ -128,11 +128,40 @@ pub fn run(
+             println!("  missing      {}!{}", m.dll, m.symbol);
+         }
+     };
++    // The DLLs whose imports stayed unbound (none in a whole package).
++    let mut unbound: Vec<String> = Vec::new();
++    let mut note = |report: &BindReport| {
++        for m in &report.missing {
++            if !unbound.iter().any(|d| d.eq_ignore_ascii_case(&m.dll)) {
++                unbound.push(m.dll.clone());
++            }
++        }
++    };
+     for (name, dll) in &dlls {
+-        show(name, dll.bind_imports(&with_dlls, policy)?);
++        let report = dll.bind_imports(&with_dlls, policy)?;
++        note(&report);
++        show(name, report);
+     }
+     let exe_name = exe.file_name().unwrap_or_default().to_string_lossy();
+-    show(&exe_name, image.bind_imports(&with_dlls, policy)?);
++    let report = image.bind_imports(&with_dlls, policy)?;
++    note(&report);
++    show(&exe_name, report);
++    // Donnie Alpha: the game's own DLLs not beside the executable (an incomplete copy of the package). None of
++    // their imports can be bound, so the title stopped at its first call into one, at +0x2237178 during
++    // System Init within a second, with nothing saying why (177 crashes in 7 days in the Launcher do Rafa panel,
++    // every sampled log with "72 missing" from Bink2Scarlett.dll, libHttpClient.GDK.dll, XboxBvhBuilder.dll
++    // and amd_fidelityfx_loader_xbox.dll; a whole package binds them all). The Donnie port stops here with the
++    // reason (its #930). `DONNIE_ALPHA_ALLOW_MISSING=1` starts it anyway.
++    let absent: Vec<&String> = unbound.iter().filter(|d| !title_dir.join(d.as_str()).exists()).collect();
++    if execute && !absent.is_empty() && std::env::var("DONNIE_ALPHA_ALLOW_MISSING").as_deref() != Ok("1") {
++        let names = absent.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(", ");
++        println!("missing dlls   {names} not in {}", title_dir.display());
++        anyhow::bail!(
++            "the game's own DLLs are missing: {names} not in {}: the copy of the game is incomplete; copy every \
++             file of the game's package next to {exe_name} (DONNIE_ALPHA_ALLOW_MISSING=1 starts it anyway)",
++            title_dir.display()
++        );
++    }
+     if !execute {
+         println!("not executing (pass --execute to start the title)");
+         return Ok(());

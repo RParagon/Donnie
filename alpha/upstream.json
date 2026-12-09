@@ -1,0 +1,34 @@
+{
+  "base": "larp v1.3.0 (LarpCity, GPL-3.0-or-later)",
+  "repository": "https://github.com/larpcity/larp.git",
+  "bundle": {
+    "url": "https://github.com/RParagon/Launcher-do-rafa/releases/download/larp-v1.3.0/larp-repositorio.bundle",
+    "sha256": "1b4eeba2de2c7dd2fe462174e7b4eb55918bc791ce3dbd77dc89e6f5ac5f5372"
+  },
+  "nvidia": {
+    "branch": "release/v1.3.0",
+    "commit": "f2d29fea48a920b608c2e750d25ebfe06e0288c2",
+    "full": {
+      "asset": "larp-v1.3.0-windows-nvidia-FULL.zip",
+      "urls": [
+        "https://github.com/RParagon/Launcher-do-rafa/releases/download/larp-v1.3.0/larp-v1.3.0-windows-nvidia-FULL.zip",
+        "https://github.com/larpcity/larp/releases/download/v1.3.0/larp-v1.3.0-windows-FULL.zip"
+      ],
+      "sha256": "4b8e5aa91feb90ff199679624efef402dc9864d11773533fc7d075d734873be7",
+      "dxil": 174
+    }
+  },
+  "amd": {
+    "branch": "release/amd-v1.3.0",
+    "commit": "5abf5e339654a07935ed4b27d3a696c1d3f61f0c",
+    "full": {
+      "asset": "larp-v1.3.0-amd-windows-amd-FULL.zip",
+      "urls": [
+        "https://github.com/RParagon/Launcher-do-rafa/releases/download/larpamd-v1.3.0/larp-v1.3.0-amd-windows-amd-FULL.zip",
+        "https://github.com/larpcity/larp/releases/download/v1.3.0/larp-v1.3.0-amd-windows-amd-FULL.zip"
+      ],
+      "sha256": "e767d83f171e1fbbe5526382f6fc766b973d24fcb01e4c45d59fa1bdea256f73",
+      "dxil": 176
+    }
+  }
+}

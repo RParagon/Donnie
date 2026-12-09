@@ -1,0 +1,305 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: larp-amd-fix <larp-amd-fix@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 15:11:47 +0100
+Subject: [PATCH 1/6] Streamed memory: small categories keep their budget, and
+ a paused title may pass a lowered one
+
+Donnie Alpha: ported onto larp v1.3.0 (the pause checks of mousehook come with it, read for the known build
+whether or not the mouse camera hook goes in); DONNIE_ALPHA_STREAM_SMALL=0 and DONNIE_ALPHA_PAUSE_LOAN=0 turn
+the two parts off. In the Launcher do Rafa panel this matches larp's most common stop, +0x2279daa (241 crashes
+in 7 days, every sampled log with the budget at 1500-2000 MB and the small categories at 0.4-6 MB).
+
+With the stream budget lowered (by the launch, or on cards under 10 GiB automatically to a third of the
+card), the map and pause menu could stay on a blue screen that never finished loading (larp-amd issue 376,
+RX 7600 and RX 6600 XT with 8 GB): the title stops evicting the world while on a menu or the map, and with
+the pool full the map's resources were refused.
+
+- Categories of 32 MiB or less (16, 8, 16 and 1 MB) keep the title's budget instead of being lowered in
+  the pool's ratio.
+- While the title is on a pause menu, the map or a front-end screen with a player in the world (mousehook's
+  check, asked at most every 200 ms; a load that pauses the title sets the same flags and is lent to too), a
+  hand-out may pass a budget the layer lowered by up to 384 MiB, never past the title's own; once the pause
+  ends the title evicts back under it. One log line when lending starts and one when it ends.
+
+Checked on an RX 7800 XT at stream_budget = 2000 (Series S): the map opened every time; with the pool full
+when it opened, lending started (+0 to 253 MB) and ended with the pause.
+- The small pages' check compares through the same function (it took the use never to pass the budget).
+
+After oloStar1337's analysis and in-game check on an RX 6600 XT (8 GB) in issue 376.
+
+Co-authored-by: oloStar1337 <71002149+oloStar1337@users.noreply.github.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 730235c03a51c6844d3731f6a2d7a142a9b8b69c)
+(cherry picked from commit a4bc53641d5d5d730cf10bbca4a853dfca321060)
+---
+ crates/larp-gpu/src/pager.rs     | 96 ++++++++++++++++++++++++++++++--
+ crates/larp-hle/src/mousehook.rs | 79 ++++++++++++++++++++++++--
+ 2 files changed, 167 insertions(+), 8 deletions(-)
+
+diff --git a/crates/larp-gpu/src/pager.rs b/crates/larp-gpu/src/pager.rs
+index 211e3b22..4431094b 100644
+--- a/crates/larp-gpu/src/pager.rs
++++ b/crates/larp-gpu/src/pager.rs
+@@ -132,6 +132,47 @@ static ASKED: AtomicU64 = AtomicU64::new(0);
+ /// Whether a storage read the layer serves, not finished, writes `[at, at +
+ /// len)` (`larp_hle` dstorage `destination_in_flight`).
+ static IN_FLIGHT: OnceLock<fn(usize, usize) -> bool> = OnceLock::new();
++/// The title's pool budget before [`lower_budget`] lowered it; 0 when it did not.
++static OWN_BUDGET: AtomicU64 = AtomicU64::new(0);
++/// Whether the title is on a pause menu, the map or a front-end screen (`larp_hle` mousehook), registered with
++/// [`set_paused_probe`].
++static PAUSED: OnceLock<fn() -> bool> = OnceLock::new();
++/// What a hand-out may pass the lowered pool budget by while the title is paused ([`Locked::refuses`]).
++const PAUSE_LOAN: u64 = 384 << 20;
++/// Hand-outs lent past the budget while paused, and whether a pause is lending now (for its two log lines).
++static LOANS: AtomicU64 = AtomicU64::new(0);
++static LENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++/// When [`PAUSED`] was last asked by [`Locked::refuses`], in milliseconds from [`LOOKED_FROM`]: at most every
++/// 200 ms (it walks the title's HUD table), the answer kept between.
++static LOOKED: AtomicU64 = AtomicU64::new(0);
++static LOOKED_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
++static LOOKED_FROM: OnceLock<std::time::Instant> = OnceLock::new();
++
++/// Whether the title is paused now ([`PAUSED`], asked at most every 200 ms).
++fn paused_now() -> bool {
++    let Some(probe) = PAUSED.get() else { return false };
++    let ms = LOOKED_FROM.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 1;
++    let last = LOOKED.load(Relaxed);
++    if last != 0 && ms < last + 200 {
++        return LOOKED_PAUSED.load(Relaxed);
++    }
++    LOOKED.store(ms, Relaxed);
++    let paused = probe();
++    LOOKED_PAUSED.store(paused, Relaxed);
++    paused
++}
++
++/// Whether a paused title may pass a lowered budget ([`PAUSE_LOAN`]); `DONNIE_ALPHA_PAUSE_LOAN=0` turns it off
++/// (read once).
++fn pause_loan() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var("DONNIE_ALPHA_PAUSE_LOAN").map_or(true, |v| v.trim() != "0"))
++}
++
++/// Registers the question whether the title is on a pause menu, the map or a front-end screen.
++pub fn set_paused_probe(paused: fn() -> bool) {
++    let _ = PAUSED.set(paused);
++}
+ /// The arena's start and length, from [`open`].
+ static ARENA: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+ /// The length of the reservation [`open`] was given, which the title is told as its windows'
+@@ -248,6 +289,15 @@ fn lower_budget() {
+         );
+         return;
+     }
++    // Categories of 32 MiB or less keep the title's budget: lowering them in the pool's ratio (16, 8, 16 and 1 MB
++    // to about half) gained some 20 MB and starved what the map and the interface stream (a map that never
++    // finished loading, larp-amd issue 376; oloStar1337's analysis there).
++    // Donnie Alpha: the larp panel's most common stop (`+0x2279daa`, about two minutes in, with the pool at a
++    // budget of 1500 to 2000 MB and tens of millions of refusals a minute) came with these categories lowered
++    // to 0.4 to 6 MB. `DONNIE_ALPHA_STREAM_SMALL=0` lowers them in the pool's ratio again, as larp does.
++    const SMALL_CATEGORY: u64 = 32 << 20;
++    let keep_small = std::env::var("DONNIE_ALPHA_STREAM_SMALL").map_or(true, |v| v.trim() != "0");
++    let mut protected = 0;
+     let mut categories = [[0u64; 2]; CATEGORIES];
+     for (i, c) in categories.iter_mut().enumerate() {
+         let at = (t.categories + i * 8) as *mut u64;
+@@ -256,16 +306,22 @@ fn lower_budget() {
+         // them before a hand-out.
+         unsafe {
+             c[0] = at.read_volatile();
+-            c[1] = ((u128::from(c[0]) * u128::from(asked) / u128::from(own)) as u64) & !0xFFFF;
++            c[1] = if keep_small && c[0] <= SMALL_CATEGORY {
++                protected += usize::from(c[0] != 0);
++                c[0]
++            } else {
++                ((u128::from(c[0]) * u128::from(asked) / u128::from(own)) as u64) & !0xFFFF
++            };
+             at.write_volatile(c[1]);
+         }
+     }
+     // SAFETY: the title's pool budget, as above.
+     unsafe { (t.budget as *mut u64).write_volatile(asked) };
+     BUDGET_FROM.store(from, Relaxed);
++    OWN_BUDGET.store(own, Relaxed);
+     let mb = |i: usize| categories.iter().map(|c| format!("{:.1}", c[i] as f64 / 1048576.0)).collect::<Vec<_>>().join(", ");
+     tracing::info!(
+-        "streamed memory: the title's pool budget lowered from {} MB to {} MB ({}), its category budgets from {} MB to {} MB",
++        "streamed memory: the title's pool budget lowered from {} MB to {} MB ({}), its category budgets from {} MB to {} MB ({protected} of 32 MiB or less kept)",
+         own >> 20,
+         asked >> 20,
+         source,
+@@ -341,6 +397,38 @@ impl Locked {
+         // SAFETY: as above.
+         unsafe { (self.0.budget as *const u64).read_volatile() }
+     }
++    /// Whether `extra` more bytes pass the pool's budget. While the title is on a pause menu, the map or a
++    /// front-end screen (a load that pauses it too: the two set the same flags) and the budget is one
++    /// [`lower_budget`] lowered, up to [`PAUSE_LOAN`] past it (and never
++    /// past the title's own) is lent: the title stops evicting the world there, and with the pool full the map's
++    /// resources were refused, the map never finishing (larp-amd issue 376). Once the pause ends the title evicts
++    /// back under the budget, as it does after any load.
++    fn refuses(&self, extra: u64) -> bool {
++        let used = self.used().wrapping_add(extra);
++        let budget = self.budget();
++        let now_paused = paused_now();
++        let paused = || now_paused;
++        if used <= budget {
++            if LENDING.load(Relaxed) && !paused() {
++                LENDING.store(false, Relaxed);
++                tracing::info!(loans = LOANS.load(Relaxed), in_use_mb = self.used() >> 20, budget_mb = budget >> 20, "streamed memory: the pause ended; no more lent past the budget");
++            }
++            return false;
++        }
++        let own = if pause_loan() { OWN_BUDGET.load(Relaxed) } else { 0 };
++        if own == 0 || !paused() || used > budget.saturating_add(PAUSE_LOAN).min(own) {
++            if LENDING.load(Relaxed) && !paused() {
++                LENDING.store(false, Relaxed);
++                tracing::info!(loans = LOANS.load(Relaxed), in_use_mb = self.used() >> 20, budget_mb = budget >> 20, "streamed memory: the pause ended; no more lent past the budget");
++            }
++            return true;
++        }
++        LOANS.fetch_add(1, Relaxed);
++        if !LENDING.swap(true, Relaxed) {
++            tracing::info!(in_use_mb = self.used() >> 20, budget_mb = budget >> 20, loan_mb = PAUSE_LOAN >> 20, "streamed memory: the title is paused with the pool full; lending past the budget");
++        }
++        false
++    }
+     fn starve(&self) {
+         // SAFETY: the title's flag, a byte in its image.
+         unsafe { (self.0.starved as *mut u8).write_volatile(1) }
+@@ -715,7 +803,7 @@ impl State {
+             }
+         }
+         let asked = u64::from(n) * SLOT as u64;
+-        if t.used() == t.budget() {
++        if t.refuses(PAGE as u64) {
+             refuse(REFUSED_BUDGET, asked);
+             return None;
+         }
+@@ -838,7 +926,7 @@ pub unsafe fn alloc_map(map: *mut u8) -> bool {
+         }
+     }
+     let total = blocks.wrapping_add(u64::from(slots.wrapping_add(0xFFFF) & 0xFFFF_0000));
+-    if t.used().wrapping_add(total) > t.budget() {
++    if t.refuses(total) {
+         t.starve();
+         refuse(REFUSED_BUDGET, total);
+         return false;
+diff --git a/crates/larp-hle/src/mousehook.rs b/crates/larp-hle/src/mousehook.rs
+index 8951101d..542e74e7 100644
+--- a/crates/larp-hle/src/mousehook.rs
++++ b/crates/larp-hle/src/mousehook.rs
+@@ -36,6 +36,10 @@ const UI_FRONTEND_ACTIVE: usize = 0x0984_8c01;
+ const USER_PAUSE: usize = 0x0abb_e2e0;
+ const MENU_PAUSE: usize = 0x0abb_e2e1;
+ const SYS_PAUSE: usize = 0x0744_6278;
++/// Two more of the title's "the game is paused" signals, from the larp-amd fork (iceboerg00, build 1.0.2.1):
++/// a u32 that a paused load sets, and the modal screen manager (a u32 at +0x14 while a modal screen is up).
++const EXTRA_PAUSE: usize = 0x0745_3ed0;
++const UI_MODAL_MGR: usize = 0x09e2_4df8;
+ const LOCAL_PLAYER: usize = 0x0ab5_6e38;
+ const UI_HUD_MGR: usize = 0x0999_abd8;
+ const HUD_STD_STATE_VFN: usize = 0x04df_8430;
+@@ -55,6 +59,9 @@ const RADIAL_HINT_MAX_AGE_US: u64 = 50_000;
+ 
+ /// The image, once the look hook is in (0: not hooked).
+ static BASE: AtomicUsize = AtomicUsize::new(0);
++/// The image for the read-only pause checks ([`menu_or_paused_cause`]): set for the known build whether or not
++/// the camera hook goes in.
++static READ_BASE: AtomicUsize = AtomicUsize::new(0);
+ static AFTER: AtomicUsize = AtomicUsize::new(0);
+ /// Cached radial-wheel flag refreshed on the 8 ms poll so `look_returned` avoids
+ /// walking the HUD table on the camera thread.
+@@ -332,23 +339,87 @@ pub fn is_radial_wheel_active() -> bool {
+     false
+ }
+ 
++/// Whether the title is on a pause menu, the map, a front-end or modal
++/// screen, or before the world (no local player yet). Never true for
++/// another build. (From the larp-amd fork, iceboerg00, 730235c.)
++pub fn is_menu_or_paused() -> bool {
++    menu_or_paused_cause().is_some()
++}
++
++/// Whether the title is on a pause menu, the map or a front-end screen, with a player in the world (for
++/// `larp_gpu::pager`'s loan past a lowered stream budget).
++fn paused_for_streaming() -> bool {
++    matches!(menu_or_paused_cause(), Some(cause) if cause != "no_local_player")
++}
++
++/// The first check that makes [`is_menu_or_paused`] true, or `None`.
++pub fn menu_or_paused_cause() -> Option<&'static str> {
++    let base = READ_BASE.load(Ordering::Acquire);
++    if base == 0 {
++        return None;
++    }
++    // SAFETY: `READ_BASE` is set only for the known build; the RVAs lie in its `.data`.
++    unsafe {
++        if *((base + UI_FRONTEND_ACTIVE) as *const u8) != 0 {
++            return Some("frontend");
++        }
++        if *((base + USER_PAUSE) as *const u8) != 0 {
++            return Some("user_pause");
++        }
++        if *((base + MENU_PAUSE) as *const u8) != 0 {
++            return Some("menu_pause");
++        }
++        if *((base + SYS_PAUSE) as *const u8) != 0 {
++            return Some("sys_pause");
++        }
++        if ((base + LOCAL_PLAYER) as *const u64).read_unaligned() == 0 {
++            return Some("no_local_player");
++        }
++        if let Some((entries, count)) = hud_table(base) {
++            if hud_comp_visible(base, entries, count, HUD_PAUSE_MENU) {
++                return Some("hud_pause_menu");
++            }
++            if hud_comp_visible(base, entries, count, HUD_SHOP_MENU) {
++                return Some("hud_shop_menu");
++            }
++            if hud_comp_visible(base, entries, count, HUD_QUICK_SELECT) {
++                return None;
++            }
++        }
++        if ((base + EXTRA_PAUSE) as *const u32).read_unaligned() != 0 {
++            return Some("extra_pause");
++        }
++        let modal_mgr = ((base + UI_MODAL_MGR) as *const u64).read_unaligned();
++        if ptr_ok(modal_mgr) && ((modal_mgr + 0x14) as *const u32).read_unaligned() != 0 {
++            return Some("modal");
++        }
++    }
++    None
++}
++
+ /// Places the look hook when `LARP_MOUSE_CAMERA=direct` and the image is
+ /// build 1.0.2.1 (its hook's prologue matches).
+ ///
+ /// # Safety
+ /// `base` is the mapped title image and no title thread runs yet.
+ pub unsafe fn install(base: usize) {
+-    if !*WANTED {
+-        return;
+-    }
+     let found = bytes(base, LOOK_PULL, LOOK_PULL_PROLOGUE.len());
+     if found != LOOK_PULL_PROLOGUE {
+         tracing::warn!(
+             ?found,
+-            "mouse camera: the title's look function differs (another build?): the mouse stays on the right stick"
++            "mouse camera: the title's look function differs (another build?): the mouse stays on the right stick, \
++             no pause checks"
+         );
+         return;
+     }
++    // The known build: the pause checks read its `.data` from now on, with or without the camera hook. The
++    // pager lends past a lowered stream budget while the title is on a menu or the map (not while it loads,
++    // before there is a player).
++    READ_BASE.store(base, Ordering::Release);
++    larp_gpu::pager::set_paused_probe(paused_for_streaming);
++    if !*WANTED {
++        return;
++    }
+     let stub = match callhook::after_stub(look_returned) {
+         Ok(stub) => stub,
+         Err(e) => {
