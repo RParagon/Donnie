@@ -21,6 +21,13 @@ O Donnie também tem um pacote para placas AMD (RX 6000 ou mais nova), na pasta 
 que mais funciona nas AMD pelos dados do launcher, com a marca e a trava do Donnie. No Launcher do Rafa é o mesmo port
 Donnie, com a troca NVIDIA / AMD. Sai pelo workflow "Donnie AMD: versão", em releases `donnieamd-v<versão>`.
 
+## Donnie Alpha
+
+O Donnie Alpha é o terceiro pacote, na pasta [alpha/](alpha/): a base é o **larp v1.3.0** (LarpCity), fixado por commit
+e por SHA-256, com as correções que o painel do launcher pediu (as quedas mais comuns do larp) e o visual do Donnie.
+Sai para NVIDIA e AMD pelo workflow "Donnie Alpha: versão", em releases `donniealpha-v<versão>`. O Donnie beta e o
+Donnie AMD não mudam.
+
 ## Compilar
 
 Windows, com o Rust da versão de `rust-toolchain.toml`:

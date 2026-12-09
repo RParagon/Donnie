@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 04:08:13 +0000
+Subject: [PATCH 2/7] Pipelines: at most 8 workers by default on AMD, also
+ while the title is held (amdxc64 crashes under parallel load)
+
+From the larp-amd fork (iceboerg00, 76d0bb8), which took it from gamingwithhomie/larp v1.1.12-amd (larp #208):
+the driver's compiler crashes more often with many pipelines compiled at once. Adapted to larp v1.3.0's two
+counts (steady and while held at the menu): both are capped at 8 on an AMD host. LARP_PRELOAD_THREADS still
+wins; DONNIE_ALPHA_AMD_WORKERS=0 leaves larp's count. The start line says amd_cap.
+---
+ crates/larp-gpu/src/pipeline/make.rs | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index e6a1dca1..e9e6e5a0 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -1962,7 +1962,15 @@ fn worker_count() -> (usize, usize) {
+         Some(n) => (n, n),
+         None => (default, hold_workers_for(logical, ram_gib)),
+     };
+-    tracing::info!(workers, while_held, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
++    // Donnie Alpha: on AMD the default is at most 8, also while the title is held at its menu. The driver's
++    // compiler (amdxc64) crashes more often with many pipelines compiled at once (gamingwithhomie/larp #208,
++    // v1.1.12-amd; the larp-amd fork, iceboerg00, 76d0bb8). `LARP_PRELOAD_THREADS` still wins, and
++    // `DONNIE_ALPHA_AMD_WORKERS=0` leaves larp's count.
++    let amd_cap = asked.is_none()
++        && std::env::var("DONNIE_ALPHA_AMD_WORKERS").map_or(true, |v| v.trim() != "0")
++        && crate::host::host().is_some_and(|h| h.is_amd());
++    let (workers, while_held) = if amd_cap { (workers.min(8), while_held.min(8)) } else { (workers, while_held) };
++    tracing::info!(workers, while_held, logical, ram_gib = ?ram_gib, amd_cap, "host pipeline workers: started");
+     (workers, while_held)
+ }
+ 
