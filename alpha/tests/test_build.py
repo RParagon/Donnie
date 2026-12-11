@@ -31,6 +31,13 @@ class Pins(unittest.TestCase):
             for url in pin['full']['urls']:
                 self.assertTrue(url.startswith('https://github.com/'), url)
 
+    def test_the_bundle_ref_of_a_pin_is_its_own_or_its_release_branch(self):
+        # A release candidate is a tag no branch holds: the pin names the ref the backup bundle has it under.
+        self.assertEqual(build.bundle_ref({'branch': 'release/v1.3.0'}), 'refs/heads/release/v1.3.0')
+        self.assertEqual(build.bundle_ref({'branch': 'release/v1.3.1', 'ref': 'refs/tags/v1.3.1-rc.4'}), 'refs/tags/v1.3.1-rc.4')
+        for gpu in build.GPUS:
+            self.assertRegex(build.bundle_ref(build.PINS[gpu]), r'^refs/(heads|tags)/\S+$')
+
     def test_the_two_gpus_are_built_from_their_own_release(self):
         self.assertNotEqual(build.PINS['nvidia']['commit'], build.PINS['amd']['commit'])
         self.assertNotEqual(build.PINS['nvidia']['full']['sha256'], build.PINS['amd']['full']['sha256'])
@@ -58,6 +65,15 @@ class Series(unittest.TestCase):
             self.assertIn('apps/larp/src/donnie.rs', last)
             self.assertIn('LAUNCHERDORAFA_DONNIE', last)
             self.assertIn('DONNIE ALPHA', last)
+
+    def test_each_switch_of_the_series_is_in_the_readme(self):
+        # A switch nobody can find is a switch nobody can turn off.
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        for gpu in build.GPUS:
+            added = '\n'.join(line for path in build.patches(gpu)
+                              for line in path.read_text(encoding='utf-8').splitlines() if line.startswith('+'))
+            for switch in sorted(set(re.findall(r'"(DONNIE_ALPHA_[A-Z_]+)"', added))):
+                self.assertIn(switch, readme, f'{gpu}: {switch}')
 
     def test_the_series_changes_no_shader(self):
         # The FULL package's compiled shaders are kept byte for byte only because of this.
@@ -147,6 +163,8 @@ class Packaging(unittest.TestCase):
             self.assertFalse([n for n in names if n.startswith('Larp/')])
             readme = z.read('LEIA-ME-DONNIE-ALPHA.txt').decode()
             self.assertIn('Launcher do Rafa', readme)
+            self.assertIn(build.PINS['base'].split(' (')[0], readme)
+            self.assertNotIn('{', readme)
             provenance = json.loads(z.read('DONNIE-ALPHA.json'))
         self.assertEqual(provenance['executable']['sha256'], build.digest(self.exe))
         self.assertEqual(provenance['base_commit'], self.pins['nvidia']['commit'])

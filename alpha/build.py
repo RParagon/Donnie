@@ -1,7 +1,7 @@
-"""Donnie Alpha: builds the Launcher do Rafa's port on the base of larp v1.3.0 (LarpCity, GPL-3.0-or-later).
+"""Donnie Alpha: builds the Launcher do Rafa's port on the base of larp (LarpCity, GPL-3.0-or-later).
 
-The base is pinned (upstream.json): the exact upstream commit of each GPU's release and the exact FULL
-package it shipped in, both checked by SHA-256. Donnie Alpha's changes are the patch series in
+The base is pinned (upstream.json; larp v1.3.1-rc.4 since Donnie Alpha 1.1.0): the exact upstream commit of
+each GPU's release and the exact FULL package it shipped in, both checked by SHA-256. Donnie Alpha's changes are the patch series in
 patches/<gpu>/, applied with `git am` in order; nothing else in the source changes. The FULL package
 gives everything that is not built from Rust: the D3D12 Agility runtime, DLSS/FSR, the VC runtime, and
 the replacement shaders (with their heap variants), which the series does not touch and are kept byte
@@ -95,6 +95,12 @@ def download(urls, destination, expected):
     raise RuntimeError('no source gave the pinned file:\n  ' + '\n  '.join(errors))
 
 
+def bundle_ref(pin):
+    """Where the backup bundle has the pinned commit: the pin's own ref (a release candidate is a tag that
+    no branch holds), else the release branch."""
+    return pin.get('ref') or f"refs/heads/{pin['branch']}"
+
+
 def prepare(gpu, workspace, dependencies):
     """The pinned upstream commit, then the series; upstream first, else the launcher's backup bundle."""
     pin = PINS[gpu]
@@ -107,7 +113,7 @@ def prepare(gpu, workspace, dependencies):
         run('git', 'fetch', '-q', '--depth', '1', PINS['repository'], pin['commit'], cwd=source)
     except subprocess.CalledProcessError:
         bundle = download([PINS['bundle']['url']], dependencies / 'larp-repositorio.bundle', PINS['bundle']['sha256'])
-        run('git', 'fetch', '-q', bundle, f"refs/heads/{pin['branch']}", cwd=source)
+        run('git', 'fetch', '-q', bundle, bundle_ref(pin), cwd=source)
     run('git', 'checkout', '-q', '--detach', pin['commit'], cwd=source)
     env = {**os.environ, **COMMITTER}
     run('git', '-c', f"user.name={COMMITTER['GIT_COMMITTER_NAME']}", '-c', f"user.email={COMMITTER['GIT_COMMITTER_EMAIL']}",
@@ -166,13 +172,22 @@ def leaves_out(relative):
 README = """DONNIE ALPHA {version} ({gpu})
 ==========================
 
-O port Donnie Alpha do Launcher do Rafa, na base do larp v1.3.0 (LarpCity).
+O port Donnie Alpha do Launcher do Rafa, na base do {base}.
 Abre pelo Launcher do Rafa: escolha o port Donnie Alpha e clique em JOGAR.
 Menu do jogo: F10.
 
 Nenhum arquivo do jogo vem aqui: e preciso a sua propria copia.
 
-O que muda em relacao ao larp v1.3.0 (cada item tem a sua chave):
+O que muda em relacao ao larp da base (cada item tem a sua chave):
+- Memoria de texturas automatica pelo tamanho da placa: 2300 MB nas de 6 GB e
+  2800 MB nas de 8 GB, no lugar de um terco da placa (do Clancy). E a mudanca da
+  1.1.0  (para voltar ao terco: DONNIE_ALPHA_STREAM_AUTO=third)
+- Fechar o jogo: fechar pelo Gerenciador de Tarefas ou pelo Alt+Tab encerra o
+  jogo de verdade, e o processo nunca fica aberto mais de 15 s (do Clancy)
+- Lacos de zeragem do jogo sem excecao em processador Intel (do Clancy; o VODKA
+  tem a mesma ideia). Desligado por padrao  (para ligar: DONNIE_ALPHA_ZERO_LOOPS=1)
+- Compilacao de shaders espera quando a memoria do Windows esta acabando (ideia
+  do VODKA). Desligado por padrao  (para ligar: DONNIE_ALPHA_COMPILE_GUARD=1)
 - Memoria em streaming: categorias pequenas mantem o orcamento, e o jogo pausado
   pode passar de um orcamento baixo. Desligado por padrao desde a 1.0.1, como no larp
   (para ligar: DONNIE_ALPHA_STREAM_SMALL=1, DONNIE_ALPHA_PAUSE_LOAN=1)
@@ -211,7 +226,7 @@ def package(gpu, full, source, exe, output):
                 result.writestr(relative, upstream.read(entry))
                 kept.append(relative)
         result.write(exe, 'bin/' + EXE)
-        result.writestr('LEIA-ME-DONNIE-ALPHA.txt', README.format(version=ver, gpu=gpu.upper()))
+        result.writestr('LEIA-ME-DONNIE-ALPHA.txt', README.format(version=ver, gpu=gpu.upper(), base=PINS['base'].split(' (')[0] + ' (LarpCity)'))
         for relative in files:
             result.write(source / relative, 'source/larp/' + relative)
         build_files = ['build.py', 'upstream.json', 'version.txt', 'README.md'] + [p.relative_to(ROOT).as_posix() for p in series]

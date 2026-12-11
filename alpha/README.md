@@ -1,50 +1,109 @@
 # Donnie Alpha
 
 O terceiro pacote do Donnie para o Launcher do Rafa, ao lado do Donnie beta (a raiz deste repositório) e do Donnie
-AMD ([amd/](../amd/)), que continuam iguais. A base é o **larp v1.3.0** (LarpCity, GPL-3.0-or-later), com as correções
-que os dados do painel do launcher pediram e o visual do Donnie. Sai para NVIDIA e para AMD.
+AMD ([amd/](../amd/)), que continuam iguais. A base é o **larp v1.3.1-rc.4** (LarpCity, GPL-3.0-or-later), com o melhor
+do que o Clancy e o VODKA fizeram em cima do larp, as correções que os dados do painel do launcher pediram e o visual
+do Donnie. Sai para NVIDIA e para AMD.
 
-> **Estado:** compila no check de Windows (`cargo check --target x86_64-pc-windows-msvc`), e os patches aplicam e
-> dão exatamente a árvore conferida. **Ainda não foi testado em jogo**: a primeira versão é para quem quiser testar.
+> **Estado:** os patches aplicam com `git am` no commit fixado e as duas árvores passam no
+> `cargo check --target x86_64-pc-windows-msvc` (com os testes). **Nada foi testado em jogo**: quem diz se ficou melhor
+> é o painel do launcher.
 
 ## Base fixada
 
 `upstream.json` fixa, por GPU, o commit exato do upstream e o pacote FULL que saiu dele, os dois conferidos por SHA-256:
 
-| GPU | Branch | Commit | Pacote FULL |
+| GPU | Tag | Commit | Pacote FULL |
 |---|---|---|---|
-| NVIDIA | `release/v1.3.0` | `f2d29fea48a9` | `larp-v1.3.0-windows-nvidia-FULL.zip` (174 shaders) |
-| AMD | `release/amd-v1.3.0` | `5abf5e339654` | `larp-v1.3.0-amd-windows-amd-FULL.zip` (176 shaders) |
+| NVIDIA | `v1.3.1-rc.4` | `68ab8ca4225e` | `larp-v1.3.1-rc.4-windows-nvidia-FULL.zip` (174 shaders) |
+| AMD | `v1.3.1-amd-rc.4` | `2554c234e05e` | `larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip` (176 shaders) |
 
 O código vem do upstream (github.com/larpcity/larp). Se ele não responder, vem do backup completo do repositório que o
-launcher guarda (`larp-repositorio.bundle`, release `larp-v1.3.0`). Os pacotes FULL vêm dos backups do launcher, e o
-upstream fica como segunda fonte.
+launcher guarda (`larp-repositorio.bundle`, release `larp-v1.3.1-rc.4`; as tags de release candidate não estão em
+nenhum branch, então o pin diz a ref). Os pacotes FULL vêm dos backups do launcher.
 
-## O que muda em relação ao larp v1.3.0
+## 1.1.0: o melhor do larp, do Clancy e do VODKA
 
-Os patches ficam em `patches/<gpu>/` (`.patch.txt`, pela política de arquivos do repositório), um commit cada, aplicados com `git am` em ordem. Cada mudança de comportamento
-tem a sua chave e vem ligada por padrão, menos a nº 1, desligada desde a 1.0.1 (ver abaixo).
+Como foi escolhido (painel do Launcher do Rafa, 7 dias até 11/12/2026, e o código dos três, dos backups do launcher):
 
-| # | Mudança | Por quê (painel do launcher, 7 dias) | Chave para desligar |
+- **larp**: a base sobe do v1.3.0 para o v1.3.1-rc.4. Nos mesmos 181 PCs NVIDIA, o v1.3.0 caiu em 15,4% das partidas e
+  o rc.4 em 10,9%, com um pouco mais de FPS (21,6 para 22,2; 1% mais lento de 17,3 para 18,1). Na AMD, nos mesmos 139
+  PCs, as quedas ficaram iguais (20,9% e 23,7%) e o FPS subiu (22,6 para 24,5). O rc.4 também já traz o que o Clancy e
+  o VODKA pegaram do próprio larp (a maquiagem que deixava o rosto escuro, o pool de alias de 4 GiB, as correções do
+  DirectStorage e de ray tracing, o aviso das causas conhecidas no relatório de queda).
+- **Clancy** (ka1qux/clancy-larp): acompanha o larp de perto e mede cada mudança. Dele vêm o orçamento de texturas pelo
+  tamanho da placa, os laços de zeragem e o fim de jogo que nunca deixa o processo aberto.
+- **VODKA** (skuza-oss/vodka): o de mais FPS no painel (RTX 4060: 23,4 contra 20,8 do larp; RTX 5060: 26,1 contra
+  22,2), mas só NVIDIA, com versões que oscilam (de 20% a 29% de quedas entre a 0.5.2 e a 0.5.5) e commits que juntam
+  dezenas de otimizações, que não dá para trazer uma a uma sem teste em jogo. Dele vem a ideia de segurar a compilação
+  quando a memória do Windows acaba; e ele tem a mesma troca dos laços de zeragem do Clancy, ligada por padrão.
+
+Uma mudança de comportamento por versão, cada uma com a sua chave. Na 1.1.0 a mudança é o orçamento de texturas (nº 8).
+As outras duas novidades de comportamento (nº 7 e nº 10) vêm **desligadas** e ligam pelas opções do launcher, para o
+painel medir cada uma (`/api/opcoes`) antes de virarem padrão numa versão seguinte.
+
+
+**Quem atualiza do 1.0.1 refaz os shaders na primeira partida.** O cache do larp tem no nome de cada shader o hash do
+código do tradutor, e o tradutor mudou entre o v1.3.0 e o v1.3.1-rc.4. Nada se perde nem quebra (o cache antigo só não
+é achado), mas os primeiros dias da 1.1.0 no painel vão ter mais partidas fazendo shaders, que é quando mais cai: julgar
+a versão pelas partidas longas e pela comparação nos mesmos PCs, não pela taxa dos primeiros dias.
+
+## O que muda em relação ao larp da base
+
+Os patches ficam em `patches/<gpu>/` (`.patch.txt`, pela política de arquivos do repositório), um commit cada, aplicados
+com `git am` em ordem. A numeração abaixo é a da série NVIDIA; a AMD não tem a nº 2 (a base AMD já faz).
+
+| # | Mudança | Por quê | Padrão e chave |
 |---|---|---|---|
-| 1 | Memória em streaming: categorias pequenas (até 32 MiB) mantêm o orçamento, e o jogo pausado pode passar de um orçamento baixo em até 384 MiB (do larp-amd do iceboerg00, 730235c) | `larp.exe+0x2279daa`, a queda mais comum (241): em todos os logs vistos o orçamento tinha sido baixado para 1500–2000 MB, as categorias pequenas encolhiam para 0,4–6 MB, e havia dezenas de milhões de recusas por minuto | **desligada desde a 1.0.1**; para ligar: `DONNIE_ALPHA_STREAM_SMALL=1`, `DONNIE_ALPHA_PAUSE_LOAN=1` |
-| 2 | AMD: no máximo 8 compiladores de pipeline por padrão, também com o jogo no menu (só NVIDIA: a base AMD já tem) | quedas no compilador do driver AMD com muitas pipelines ao mesmo tempo | `DONNIE_ALPHA_AMD_WORKERS=0`; `LARP_PRELOAD_THREADS` continua mandando |
-| 3 | Proteção (SEH) em volta do `Create*PipelineState` do driver: uma pipeline que derruba o compilador é recusada, e o jogo segue (iceboerg00, fdfe2bd) | `amdxc64.dll+0x861b9f` (52 quedas) | `LARP_COMPILER_GUARD=0` |
-| 4 | Orçamento de posicionamento reservado de forma atômica (iceboerg00, b53f699e) | duas threads podiam passar do orçamento ao mesmo tempo | — (correção pura) |
-| 5 | Mapas e desmapas de tiles na fila gráfica depois das cópias já enviadas (iceboerg00, be97eb58) | corrida que a camada de debug do D3D12 aponta antes de falhas de página (issue 698) | `LARP_TILES_AFTER_COPIES=0` |
-| 6 | Na partida, para com o motivo quando faltam DLLs do próprio jogo ao lado do executável | `larp.exe+0x2237178` (177 quedas): todos os logs com dezenas de imports faltando e título `00000000`, uma cópia do jogo incompleta | `DONNIE_ALPHA_ALLOW_MISSING=1` |
-| 7 | Visual do Donnie no menu F10 (painel ameixa, faixa rosa e laranja, título "DONNIE ALPHA"), na janela, no log e no terminal; abre pelo Launcher do Rafa (`LAUNCHERDORAFA_DONNIE=1`, ou `DONNIE_DEV=1`) | identidade do Donnie; erros do Alpha separados dos do larp no painel | — |
+| 1 | Memória em streaming: categorias pequenas (até 32 MiB) mantêm o orçamento, e o jogo pausado pode passar de um orçamento baixo em até 384 MiB (do larp-amd do iceboerg00, 730235c) | `+0x2279daa`, a queda mais comum | **desligada desde a 1.0.1**; para ligar: `DONNIE_ALPHA_STREAM_SMALL=1`, `DONNIE_ALPHA_PAUSE_LOAN=1` |
+| 2 | AMD: no máximo 8 compiladores de pipeline por padrão, também com o jogo no menu (só na série NVIDIA) | quedas no compilador do driver AMD com muitas pipelines ao mesmo tempo | ligada; `DONNIE_ALPHA_AMD_WORKERS=0`; `LARP_PRELOAD_THREADS` continua mandando |
+| 3 | Proteção (SEH) em volta do `Create*PipelineState` do driver: uma pipeline que derruba o compilador é recusada, e o jogo segue (iceboerg00, fdfe2bd) | `amdxc64.dll+0x861b9f` | ligada nas AMD; `LARP_COMPILER_GUARD=0` |
+| 4 | Orçamento de posicionamento reservado de forma atômica (iceboerg00, b53f699e) | duas threads podiam passar do orçamento ao mesmo tempo | correção pura |
+| 5 | Mapas e desmapas de tiles na fila gráfica depois das cópias já enviadas (iceboerg00, be97eb58) | corrida que a camada de debug do D3D12 aponta antes de falhas de página (issue 698) | ligada; `LARP_TILES_AFTER_COPIES=0` |
+| 6 | Na partida, para com o motivo quando faltam DLLs do próprio jogo ao lado do executável | `+0x2237178`: cópia do jogo incompleta | ligada; `DONNIE_ALPHA_ALLOW_MISSING=1` |
+| 7 | **(1.1.0, do Clancy, 6b96c6f)** Os laços de zeragem do jogo (`clzero`) viram escritas comuns em processador sem essa instrução (todo Intel): hoje cada laço custa uma exceção, cerca de 30 mil por segundo no mundo aberto | Clancy mediu, Intel + RX 7800 XT a 1280x720: FPS +9%, 1% mais lento 27% melhor; o VODKA faz o mesmo (`LARP_PATCH_CLZERO`) | **desligada**; para ligar: `DONNIE_ALPHA_ZERO_LOOPS=1` |
+| 8 | **(1.1.0, do Clancy, dc2c93f)** Orçamento de texturas automático pelo tamanho da placa: 2300 MB nas de menos de 7 GiB e 2800 MB nas de menos de 10 GiB, no lugar de um terço da placa (uns 1745 MB e 2400 MB) | ver "O orçamento de texturas" abaixo | **ligada: é a mudança da 1.1.0**; `DONNIE_ALPHA_STREAM_AUTO=third` volta ao terço |
+| 9 | **(1.1.0, do Clancy, 1fcac45 e 3536414)** Fim de jogo: um `WM_CLOSE` direto (Finalizar tarefa, fechar pelo Alt+Tab) encerra o jogo como o botão de fechar; a limpeza do fim leva no máximo 5 s e o processo acaba no máximo 15 s depois | o processo ficava aberto sem janela, e o launcher seguia dizendo que o jogo estava aberto | correção pura |
+| 10 | **(1.1.0, ideia do VODKA, 5120b1b)** Com o jogo parado no menu fazendo os shaders e a memória do Windows (commit) abaixo de 4 GiB, só dois compiladores seguem; os outros esperam (no máximo 15 s por pipeline) até voltar a 6 GiB. Usa a leitura que o larp já faz, que conta o quanto o arquivo de paginação ainda cresce | "memory allocation of N bytes failed" e saídas `0xC0000409` durante a compilação em PCs com muitos núcleos e pouca memória | **desligada**; para ligar: `DONNIE_ALPHA_COMPILE_GUARD=1` |
+| 11 | Visual do Donnie no menu F10 (painel ameixa, faixa rosa e laranja, título "DONNIE ALPHA"), na janela, no log e no terminal; abre pelo Launcher do Rafa (`LAUNCHERDORAFA_DONNIE=1`, ou `DONNIE_DEV=1`) | identidade do Donnie; erros do Alpha separados dos do larp no painel | — |
 
-### 1.0.1: a nº 1 volta ao comportamento do larp
+### O orçamento de texturas (a mudança da 1.1.0)
 
-No primeiro dia da 1.0.0, o painel do launcher mostrou o Alpha pior que o larp v1.3.0, e a diferença ficou nas placas
-de 8 GB (RX 6600: 53% das partidas caíram, contra 16% no larp; RX 7600: 37% contra 17%; RTX 3050/3060: 33% contra
-14–16%), enquanto as placas grandes foram bem (RX 9070 XT: 0 de 5). A nº 1 é a única mudança que só age com o
-orçamento de streaming baixado, o que o larp faz sozinho em placas com menos de 10 GiB. Por isso a 1.0.1 desliga só
-ela (uma mudança por versão) e o resto fica igual, para o painel dizer se era ela.
+A queda mais comum do larp e do Alpha é `0x80000003` em `+0x2279daa`: o próprio jogo para quando fica pausado num
+carregamento com o pool de streaming cheio. O larp diz que ainda não tem correção e que acontece com o orçamento muito
+abaixo do que o jogo espera. Em placas com menos de 10 GiB o larp baixa o orçamento sozinho para um terço da placa.
 
-Ficaram de fora por já estarem no larp v1.3.0: o slot da estrutura de RT, o `give_back`, os saves e a reserva abaixo
-de 4 GiB. O "device removed" (`0x887A0005`) nas AMD ainda não tem correção: precisa de teste em jogo.
+O painel confirma, no larp, comparando os mesmos PCs com e sem cada orçamento (7 dias até 11/12/2026):
+
+| Orçamento | PCs | Quedas com | Quedas sem | Partidas de 10 min ou mais (com / sem) |
+|---|---|---|---|---|
+| 1500 MB | 369 | 21,1% | 12,1% | 28% / 47% |
+| 2000 MB | 1547 | 15,2% | 11,8% | 43% / 48% |
+| 3000 MB | 649 | 10,0% | 11,5% | 51% / 45% |
+
+Com 1500 MB a causa conhecida mais comum é justamente a `+0x2279daa`. O Clancy chegou aos mesmos valores pelos logs dos
+jogadores dele (2200 a 2500 nas placas de 6 GB, 2500 a 3000 nas de 8 GB) e passou a usar 2300 e 2800. Um orçamento
+pedido pelo launcher (`--stream-budget`) continua valendo como pedido; o launcher não passa mais valores abaixo de 2000
+para o Alpha.
+
+**Como julgar:** nas placas de 6 e 8 GB, a 1.1.0 contra o larp v1.3.1-rc.4 (mesma base): a `+0x2279daa` por partida, as
+partidas de 10 minutos ou mais e o "device removed" (se subir, o orçamento maior está apertando a placa e a chave
+`DONNIE_ALPHA_STREAM_AUTO=third` volta atrás sem versão nova).
+
+### Histórico
+
+- **1.0.1**: a nº 1 voltou ao comportamento do larp. No primeiro dia da 1.0.0 o Alpha pareceu pior que o larp v1.3.0
+  nas placas de 8 GB. Com ela desligada os números da AMD não mudaram (39% de quedas na 1.0.0 e na 1.0.1, contra 26% do
+  larp AMD v1.3.0), então a causa não era ela. Parte da diferença é de quem testa (RX 580 e vídeo integrado, onde quase
+  toda partida cai em qualquer larp, são 7% das partidas do Alpha AMD) e de todo PC estar fazendo os shaders pela
+  primeira vez, na pasta de cache própria do Alpha; o resto ainda não tem explicação.
+- **1.0.0**: larp v1.3.0 com as mudanças nº 1 a nº 6 e o visual.
+
+Ficaram de fora, e por quê: as otimizações de CPU do VODKA (ver acima); do Clancy, as cópias em memória mapeada
+(`CLANCY_BUFOBJ_MAPPED`, +3% de FPS, mexe fundo nas cópias), o áudio em thread própria e o ritmo uniforme com o frame
+gen do FSR, que dependem de partes que só o Clancy tem; e as mudanças no texto do relatório de queda, para não mudar
+como o painel agrupa os erros junto com mudanças de comportamento. O "device removed" (`0x887A0005`) nas AMD ainda não
+tem correção: precisa de teste em jogo.
 
 ## Montar o pacote (Windows)
 
@@ -57,8 +116,7 @@ python alpha/build.py --gpu amd    --workspace C:/b/ws --dependencies C:/b/deps 
 ```
 
 O script baixa e confere o FULL, busca o commit fixado, aplica a série e compila com
-`LARP_BUILD=<versão>-<gpu> cargo build --release --locked -p larp`. Os shaders compilados (com as variantes de heap, que
-o build não gera) vêm do FULL byte a byte, porque a série não mexe em shaders. Sai
+`LARP_BUILD=<versão>-<gpu> cargo build --release --locked -p larp`. Os shaders compilados vêm do FULL byte a byte, porque a série não mexe em shaders. Sai
 `donnie-alpha-<versão>-windows-<gpu>.zip`, com o `.sha256` ao lado:
 
 - `bin/donnie-alpha.exe`, e ao lado dele o que o FULL traz: D3D12 Agility, DLSS, FSR, runtime do Visual C++ e
@@ -74,6 +132,6 @@ quando a opção `publicar` é marcada.
 
 ## Atualizar a série
 
-Num clone do larp: faça checkout de `f2d29fea` (NVIDIA) ou `5abf5e33` (AMD), aplique `git am alpha/patches/<gpu>/*`,
+Num clone do larp: faça checkout de `68ab8ca4` (NVIDIA, tag `v1.3.1-rc.4`) ou `2554c234` (AMD, tag `v1.3.1-amd-rc.4`), aplique `git am alpha/patches/<gpu>/*`,
 faça o commit da mudança e exporte com
 `git format-patch --no-signature --zero-commit <commit-base>..HEAD -o alpha/patches/<gpu>`. Depois troque a extensão para `.patch.txt` (a política de arquivos do repositório) e suba `version.txt`.

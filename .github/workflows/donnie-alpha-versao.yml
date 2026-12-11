@@ -1,8 +1,8 @@
 # Donnie Alpha: compila os pacotes do Donnie Alpha (NVIDIA e AMD) e publica a release.
 #
-# O Donnie Alpha é a pasta alpha/ deste repositório: o larp v1.3.0 (LarpCity, GPL-3.0-or-later) fixado por commit e
-# por SHA-256 (alpha/upstream.json), com a série de patches de alpha/patches/<gpu>/ (correções que o painel do launcher
-# pediu e o visual do Donnie). O Donnie beta (raiz) e o Donnie AMD (amd/) não mudam.
+# O Donnie Alpha é a pasta alpha/ deste repositório: um commit do larp (LarpCity, GPL-3.0-or-later; hoje o v1.3.1-rc.4)
+# fixado por commit e por SHA-256 (alpha/upstream.json), com a série de patches de alpha/patches/<gpu>/ (correções que o painel do launcher
+# pediu, o melhor do Clancy e o visual do Donnie). O Donnie beta (raiz) e o Donnie AMD (amd/) não mudam.
 #
 # Run workflow (Actions > "Donnie Alpha: versão") com a versão, que tem de ser a de alpha/version.txt. Sai a release
 # donniealpha-v<versão> (a tag NÃO começa com "donnie-": o launcher procura as do Donnie beta por esse começo) com:
@@ -25,7 +25,7 @@ on:
         default: false
   # Um push que muda o Donnie Alpha compila um pacote de teste (nunca publica).
   push:
-    branches: [main, donnie-alpha]
+    branches: [main, donnie-alpha, 'donnie-alpha-*']
     paths: ['alpha/**', '.github/workflows/donnie-alpha-versao.yml']
 
 permissions:
@@ -110,8 +110,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cargo test --release --locked -p larp --bin larp -- donnie
           if ($LASTEXITCODE) { throw 'testes do larp (trava do launcher)' }
-          cargo test --release --locked -p larp-gpu --lib -- pager placement_budget cardmem
-          if ($LASTEXITCODE) { throw 'testes do larp-gpu (memória)' }
+          cargo test --release --locked -p larp-gpu --lib -- pager placement_budget cardmem only_spare_workers
+          if ($LASTEXITCODE) { throw 'testes do larp-gpu (memória e fila de pipelines)' }
+          cargo test --release --locked -p larp-loader --lib -- zeroloops
+          if ($LASTEXITCODE) { throw 'testes do larp-loader (laços de zerar memória)' }
 
   publicar:
     needs: build
@@ -137,4 +139,4 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           gh release create "donniealpha-v$VERSAO" donnie-alpha-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_REF_NAME" --title "Donnie Alpha $VERSAO" \
-            --notes "Donnie Alpha $VERSAO para o Launcher do Rafa, na base do larp v1.3.0 (LarpCity). Abra pelo launcher (port Donnie Alpha, NVIDIA ou AMD). Nenhum arquivo do jogo. Código-fonte completo (GPL-3.0) dentro de cada zip, em source/. O que muda: alpha/README.md."
+            --notes "Donnie Alpha $VERSAO para o Launcher do Rafa, na base do larp (LarpCity; o commit exato está em DONNIE-ALPHA.json). Abra pelo launcher (port Donnie Alpha, NVIDIA ou AMD). Nenhum arquivo do jogo. Código-fonte completo (GPL-3.0) dentro de cada zip, em source/. O que muda: alpha/README.md."
