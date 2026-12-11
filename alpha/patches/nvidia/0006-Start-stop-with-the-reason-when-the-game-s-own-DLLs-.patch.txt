@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 04:12:54 +0000
-Subject: [PATCH 6/7] Start: stop with the reason when the game's own DLLs are
- not beside the executable
+Subject: [PATCH 06/11] Start: stop with the reason when the game's own DLLs
+ are not beside the executable
 
 An incomplete copy of the game's package (Bink2Scarlett.dll, libHttpClient.GDK.dll, XboxBvhBuilder.dll or
 amd_fidelityfx_loader_xbox.dll left out) left its imports unbound, and the title stopped at its first call
@@ -17,7 +17,7 @@ Now the run stops before the title starts, naming the DLLs and the folder, as th
  1 file changed, 31 insertions(+), 2 deletions(-)
 
 diff --git a/apps/larp/src/run.rs b/apps/larp/src/run.rs
-index 4f9c459b..5747746c 100644
+index 7b380b386..81104608c 100644
 --- a/apps/larp/src/run.rs
 +++ b/apps/larp/src/run.rs
 @@ -128,11 +128,40 @@ pub fn run(

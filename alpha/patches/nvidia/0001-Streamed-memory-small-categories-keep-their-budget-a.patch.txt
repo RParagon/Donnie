@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: larp-amd-fix <larp-amd-fix@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 15:11:47 +0100
-Subject: [PATCH 1/7] Streamed memory: small categories keep their budget, and
- a paused title may pass a lowered one
+Subject: [PATCH 01/11] Streamed memory: small categories keep their budget,
+ and a paused title may pass a lowered one
 
 Donnie Alpha: ported onto larp v1.3.0 (the pause checks of mousehook come with it, read for the known build
 whether or not the mouse camera hook goes in); since 1.0.1 both parts are off by default (the Alpha did worse
@@ -36,7 +36,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 167 insertions(+), 8 deletions(-)
 
 diff --git a/crates/larp-gpu/src/pager.rs b/crates/larp-gpu/src/pager.rs
-index 211e3b22..8dc56e5b 100644
+index 26fa5da56..2163953be 100644
 --- a/crates/larp-gpu/src/pager.rs
 +++ b/crates/larp-gpu/src/pager.rs
 @@ -132,6 +132,47 @@ static ASKED: AtomicU64 = AtomicU64::new(0);
@@ -186,7 +186,7 @@ index 211e3b22..8dc56e5b 100644
          refuse(REFUSED_BUDGET, total);
          return false;
 diff --git a/crates/larp-hle/src/mousehook.rs b/crates/larp-hle/src/mousehook.rs
-index 8951101d..542e74e7 100644
+index c643bc9ee..467634417 100644
 --- a/crates/larp-hle/src/mousehook.rs
 +++ b/crates/larp-hle/src/mousehook.rs
 @@ -36,6 +36,10 @@ const UI_FRONTEND_ACTIVE: usize = 0x0984_8c01;
@@ -210,7 +210,7 @@ index 8951101d..542e74e7 100644
  static AFTER: AtomicUsize = AtomicUsize::new(0);
  /// Cached radial-wheel flag refreshed on the 8 ms poll so `look_returned` avoids
  /// walking the HUD table on the camera thread.
-@@ -332,23 +339,87 @@ pub fn is_radial_wheel_active() -> bool {
+@@ -336,23 +343,87 @@ pub fn is_radial_wheel_active() -> bool {
      false
  }
  

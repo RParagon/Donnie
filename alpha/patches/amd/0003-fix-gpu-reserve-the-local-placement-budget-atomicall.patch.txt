@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: TibixDev <tibix@fhs.sh>
 Date: Tue, 8 Dec 2026 08:20:23 +0100
-Subject: [PATCH 3/6] fix(gpu): reserve the local placement budget atomically
+Subject: [PATCH 03/10] fix(gpu): reserve the local placement budget atomically
  (pull request 727)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,10 +12,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 31 insertions(+), 5 deletions(-)
 
 diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
-index 2b8db2ca..5772621b 100644
+index 11075653b..c786b7afd 100644
 --- a/crates/larp-gpu/src/cardmem.rs
 +++ b/crates/larp-gpu/src/cardmem.rs
-@@ -247,11 +247,14 @@ pub(crate) fn may_grow(bytes: u64) -> bool {
+@@ -253,11 +253,14 @@ pub(crate) fn may_grow(bytes: u64) -> bool {
  /// counted with the use: a load makes many copies between two looks.
  pub(crate) fn may_place(bytes: u64) -> bool {
      let Some(f) = figures() else { return true };
@@ -35,7 +35,7 @@ index 2b8db2ca..5772621b 100644
  }
  
  /// Whether the host copies of the title's alias pool share memory as the
-@@ -420,3 +423,26 @@ mod tests {
+@@ -426,3 +429,26 @@ mod tests {
          assert!(!packs_on(false, true, gb(6)));
      }
  }

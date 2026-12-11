@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 04:16:14 +0000
-Subject: [PATCH 6/6] Donnie Alpha: Donnie's look in the F10 menu, window and
+Subject: [PATCH 11/11] Donnie Alpha: Donnie's look in the F10 menu, window and
  CLI; opens from the Launcher do Rafa
 
 - F10 menu: Donnie's plum panel, pink/orange brand stripe, night header band with a teal line,
@@ -12,7 +12,6 @@ Subject: [PATCH 6/6] Donnie Alpha: Donnie's look in the F10 menu, window and
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01K3CRpnpWoxwv6i5gthFVnt
-(cherry picked from commit 310f805f3f43018a67a2848cb904b5bae26c48c8)
 ---
  apps/larp/src/donnie.rs               | 91 +++++++++++++++++++++++++++
  apps/larp/src/main.rs                 | 10 ++-
@@ -35,7 +34,7 @@ Claude-Session: https://claude.ai/code/session_01K3CRpnpWoxwv6i5gthFVnt
 
 diff --git a/apps/larp/src/donnie.rs b/apps/larp/src/donnie.rs
 new file mode 100644
-index 00000000..716bcf29
+index 000000000..716bcf290
 --- /dev/null
 +++ b/apps/larp/src/donnie.rs
 @@ -0,0 +1,91 @@
@@ -131,7 +130,7 @@ index 00000000..716bcf29
 +    }
 +}
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 577c2690..b61b88f0 100644
+index 27b576804..e344e3d9e 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
 @@ -7,6 +7,7 @@ mod advisor;
@@ -139,10 +138,10 @@ index 577c2690..b61b88f0 100644
  mod census;
  mod copyback;
 +mod donnie;
+ mod fgtools;
  mod header;
  mod heap_events;
- mod hooks;
-@@ -60,9 +61,9 @@ static HEAP: larp_gpu::Counting<mimalloc::MiMalloc> = larp_gpu::Counting(mimallo
+@@ -63,9 +64,9 @@ static HEAP: larp_gpu::Counting<mimalloc::MiMalloc> = larp_gpu::Counting(mimallo
  
  #[derive(Parser)]
  #[command(
@@ -154,7 +153,7 @@ index 577c2690..b61b88f0 100644
  )]
  struct Cli {
      /// Display language (e.g. en, de, fr, es, pl, pt-BR, ru, tr, zh-CN, zh-TW, auto).
-@@ -213,6 +214,11 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
+@@ -232,6 +233,11 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
  }
  
  fn main() -> Result<()> {
@@ -167,10 +166,10 @@ index 577c2690..b61b88f0 100644
      larp_core::logging::init();
      larp_tracy::thread_name("larp-main");
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index bfd2f495..c8cefb89 100644
+index 38a8c223d..451f5b2dd 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
-@@ -3150,7 +3150,7 @@ fn create() -> windows::core::Result<Host> {
+@@ -3183,7 +3183,7 @@ fn create() -> windows::core::Result<Host> {
          if crate::slfg::backend_streamline() {
              crate::slfg::init();
          }
@@ -179,7 +178,7 @@ index bfd2f495..c8cefb89 100644
          let native = !on_wine();
          // PIX can also launch this process with the GPU capturer already loaded.
          let pix = native
-@@ -15242,7 +15242,7 @@ impl Meter {
+@@ -15243,7 +15243,7 @@ impl Meter {
              self.caption = Some(buffer);
          }
          let Some(caption) = &self.caption else { return };
@@ -188,7 +187,7 @@ index bfd2f495..c8cefb89 100644
          let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
          text.push(0);
          // Setting the text waits for the window's thread (a title thread,
-@@ -19040,7 +19040,8 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
+@@ -19064,7 +19064,8 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
          CreateWindowExW(
              WINDOW_EX_STYLE(0),
              CLASS,
@@ -199,10 +198,10 @@ index bfd2f495..c8cefb89 100644
              CW_USEDEFAULT,
              CW_USEDEFAULT,
 diff --git a/crates/larp-hle/src/settings/look.rs b/crates/larp-hle/src/settings/look.rs
-index c52dea3c..158d260a 100644
+index 3241650db..1ff8d56d6 100644
 --- a/crates/larp-hle/src/settings/look.rs
 +++ b/crates/larp-hle/src/settings/look.rs
-@@ -979,16 +979,26 @@ pub(super) fn show(s: &State) -> bool {
+@@ -1052,16 +1052,26 @@ pub(super) fn show(s: &mut State) -> bool {
  
  type Rgb = (u8, u8, u8);
  
@@ -238,7 +237,7 @@ index c52dea3c..158d260a 100644
  
  const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
  const HEAD_FACE: &str = "Bahnschrift SemiBold Condensed";
-@@ -1480,8 +1490,22 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+@@ -1553,8 +1563,22 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
      let help_font = (BODY_FACE, geo.px(25.0), 400);
      let help_strong = (BODY_FACE, geo.px(25.0), 600);
  
@@ -263,7 +262,7 @@ index c52dea3c..158d260a 100644
      // As Darner's tab bar: a narrow strip over the list's width, each tab a light see-through
      // block as wide as its name, slanted at both sides, the tab shown white with dark letters.
      // What does not fit is hidden, faded out where it begins; the strip slides so the tab shown
-@@ -1656,7 +1680,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+@@ -1709,7 +1733,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
      let (hx0, hx1): (f32, f32) = (1182.0, 1869.0);
      let mut hy = top;
      c.text(geo.x(hx0), geo.y(hy + 35.0), &v.help_title, heading_font, WHITE);
@@ -272,7 +271,7 @@ index c52dea3c..158d260a 100644
      hy += 109.0;
      let step = 39.0;
      for l in c.wrap(&v.help_text, help_font, geo.s(hx1 - hx0)) {
-@@ -1704,6 +1728,13 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+@@ -1757,6 +1781,13 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
          right = foot_button(&mut c, geo, right, foot_mid, word, *key, v.pad, foot_px);
          right -= geo.s(36.0);
      }
@@ -286,7 +285,7 @@ index c52dea3c..158d260a 100644
      if let Some(note) = &v.foot_note {
          let f = (BODY_FACE, geo.px(24.0), 400);
          let beside = right - geo.x(33.0);
-@@ -1714,7 +1745,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+@@ -1767,7 +1798,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
  
      // Reset the tab? Over all of it.
      if v.ask_reset {
@@ -295,7 +294,7 @@ index c52dea3c..158d260a 100644
          let big = (HEAD_FACE, geo.px(80.0), 400);
          let mut yy = 448.0;
          for l in c.wrap(&v.words.reset_title, big, geo.s(900.0)) {
-@@ -1722,7 +1753,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+@@ -1775,7 +1806,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
              yy += 86.0;
          }
          let ly = yy - 86.0 + 53.0;
@@ -305,7 +304,7 @@ index c52dea3c..158d260a 100644
          for l in c.wrap(&v.words.reset_text, help_font, geo.s(620.0)) {
              c.text(geo.x(480.0), geo.y(ty), &l, help_font, WHITE);
 diff --git a/crates/larp-hle/src/settings/share.rs b/crates/larp-hle/src/settings/share.rs
-index 25f92dca..89b6e2b2 100644
+index dd3b31f7d..5743c6ffd 100644
 --- a/crates/larp-hle/src/settings/share.rs
 +++ b/crates/larp-hle/src/settings/share.rs
 @@ -123,7 +123,7 @@ pub(super) fn snapshot(s: &State) -> Vec<Entry> {
@@ -318,10 +317,10 @@ index 25f92dca..89b6e2b2 100644
           ; Never in it: folders (pipeline cache), paths, DLLs, device names,\n\
           ; memory budgets. Unknown keys are ignored and invalid values skipped.\n\n",
 diff --git a/locales/de.json b/locales/de.json
-index 15e20c46..edc48282 100644
+index cd02b4741..ab855e4cf 100644
 --- a/locales/de.json
 +++ b/locales/de.json
-@@ -189,7 +189,7 @@
+@@ -193,7 +193,7 @@
          "look.text.medium": "Mittel",
          "look.text.small": "Klein",
          "look.text.xlarge": "Sehr groß",
@@ -330,7 +329,7 @@ index 15e20c46..edc48282 100644
          "menu.choice.1_level_down": "1 Stufe tiefer",
          "menu.choice.2_levels_down": "2 Stufen tiefer",
          "menu.choice.auto": "auto",
-@@ -221,7 +221,7 @@
+@@ -227,7 +227,7 @@
          "menu.page_about.untested": "Vom Titel gelesen; Wirkung auf diesem System unbekannt.",
          "menu.status.no_hooks": "Keine Hooks für diesen Build: Spieleinstellungen bleiben unverändert.",
          "menu.status.this_run": "Dieser Lauf: {0}.",
@@ -340,10 +339,10 @@ index 15e20c46..edc48282 100644
          "menu.value.title": "Titel",
          "menu.when.env": "Umgebung",
 diff --git a/locales/en.json b/locales/en.json
-index 6ffd9888..ec31d070 100644
+index f86b95013..6ffa48037 100644
 --- a/locales/en.json
 +++ b/locales/en.json
-@@ -186,7 +186,7 @@
+@@ -190,7 +190,7 @@
          "look.text.medium": "Medium",
          "look.text.small": "Small",
          "look.text.xlarge": "Extra large",
@@ -352,7 +351,7 @@ index 6ffd9888..ec31d070 100644
          "menu.choice.1_level_down": "1 level down",
          "menu.choice.2_levels_down": "2 levels down",
          "menu.choice.auto": "auto",
-@@ -218,7 +218,7 @@
+@@ -224,7 +224,7 @@
          "menu.page_about.untested": "Read by the title; their effect on this host is not known.",
          "menu.status.no_hooks": "No hooks for this build: the title's settings are not changed.",
          "menu.status.this_run": "This run: {0}.",
@@ -362,10 +361,10 @@ index 6ffd9888..ec31d070 100644
          "menu.value.title": "title",
          "menu.when.env": "environment",
 diff --git a/locales/es.json b/locales/es.json
-index ce48987d..1932e0dc 100644
+index a6c08fef9..44499050b 100644
 --- a/locales/es.json
 +++ b/locales/es.json
-@@ -187,7 +187,7 @@
+@@ -191,7 +191,7 @@
          "look.text.medium": "Mediano",
          "look.text.small": "Pequeño",
          "look.text.xlarge": "Muy grande",
@@ -374,7 +373,7 @@ index ce48987d..1932e0dc 100644
          "menu.choice.1_level_down": "1 nivel menos",
          "menu.choice.2_levels_down": "2 niveles menos",
          "menu.choice.auto": "auto",
-@@ -219,7 +219,7 @@
+@@ -225,7 +225,7 @@
          "menu.page_about.untested": "Las lee el juego; no se sabe su efecto en este equipo.",
          "menu.status.no_hooks": "Sin enganches para esta versión: no se cambian los ajustes del juego.",
          "menu.status.this_run": "En esta sesión: {0}.",
@@ -384,10 +383,10 @@ index ce48987d..1932e0dc 100644
          "menu.value.title": "Por defecto",
          "menu.when.env": "entorno",
 diff --git a/locales/fr.json b/locales/fr.json
-index ed1ea5fe..dc3e705b 100644
+index 8c86c49f9..db792c156 100644
 --- a/locales/fr.json
 +++ b/locales/fr.json
-@@ -189,7 +189,7 @@
+@@ -193,7 +193,7 @@
          "look.text.medium": "Moyen",
          "look.text.small": "Petit",
          "look.text.xlarge": "Très grand",
@@ -396,7 +395,7 @@ index ed1ea5fe..dc3e705b 100644
          "menu.choice.1_level_down": "1 niveau en moins",
          "menu.choice.2_levels_down": "2 niveaux en moins",
          "menu.choice.auto": "auto",
-@@ -221,7 +221,7 @@
+@@ -227,7 +227,7 @@
          "menu.page_about.untested": "Lu par le titre ; effet exact sur cet hôte inconnu.",
          "menu.status.no_hooks": "Aucun hook pour cette version : les paramètres du titre ne sont pas modifiés.",
          "menu.status.this_run": "Cette session : {0}.",
@@ -406,10 +405,10 @@ index ed1ea5fe..dc3e705b 100644
          "menu.value.title": "titre",
          "menu.when.env": "environnement",
 diff --git a/locales/it.json b/locales/it.json
-index 7fb2fe95..69deec26 100644
+index 4b046f177..6e3dd356a 100644
 --- a/locales/it.json
 +++ b/locales/it.json
-@@ -186,7 +186,7 @@
+@@ -190,7 +190,7 @@
          "look.text.medium": "Media",
          "look.text.small": "Piccola",
          "look.text.xlarge": "Molto grande",
@@ -418,7 +417,7 @@ index 7fb2fe95..69deec26 100644
          "menu.choice.1_level_down": "1 livello in meno",
          "menu.choice.2_levels_down": "2 livelli in meno",
          "menu.choice.auto": "auto",
-@@ -218,7 +218,7 @@
+@@ -224,7 +224,7 @@
          "menu.page_about.untested": "Lette dal gioco; il loro effetto su questo host non è noto.",
          "menu.status.no_hooks": "Nessun hook per questa versione: le impostazioni del gioco non vengono modificate.",
          "menu.status.this_run": "Questa sessione: {0}.",
@@ -428,10 +427,10 @@ index 7fb2fe95..69deec26 100644
          "menu.value.title": "gioco",
          "menu.when.env": "ambiente",
 diff --git a/locales/pl.json b/locales/pl.json
-index 5f35d0c1..a12cc241 100644
+index 71d453799..fab963c03 100644
 --- a/locales/pl.json
 +++ b/locales/pl.json
-@@ -185,7 +185,7 @@
+@@ -189,7 +189,7 @@
          "look.text.medium": "Średni",
          "look.text.small": "Mały",
          "look.text.xlarge": "Bardzo duży",
@@ -440,7 +439,7 @@ index 5f35d0c1..a12cc241 100644
          "menu.choice.1_level_down": "1 poziom niżej",
          "menu.choice.2_levels_down": "2 poziomy niżej",
          "menu.choice.auto": "auto",
-@@ -217,7 +217,7 @@
+@@ -223,7 +223,7 @@
          "menu.page_about.untested": "Odczytywane przez grę; ich działanie na tym komputerze jest nieznane.",
          "menu.status.no_hooks": "Brak hooków dla tej wersji: ustawienia gry nie są zmieniane.",
          "menu.status.this_run": "Ta sesja: {0}.",
@@ -450,10 +449,10 @@ index 5f35d0c1..a12cc241 100644
          "menu.value.title": "gry",
          "menu.when.env": "środowisko",
 diff --git a/locales/pt-BR.json b/locales/pt-BR.json
-index 19e0bb4b..153f5299 100644
+index 8796f32e7..10d4ab942 100644
 --- a/locales/pt-BR.json
 +++ b/locales/pt-BR.json
-@@ -185,7 +185,7 @@
+@@ -189,7 +189,7 @@
          "look.text.medium": "Médio",
          "look.text.small": "Pequeno",
          "look.text.xlarge": "Muito grande",
@@ -462,7 +461,7 @@ index 19e0bb4b..153f5299 100644
          "menu.choice.1_level_down": "1 nível abaixo",
          "menu.choice.2_levels_down": "2 níveis abaixo",
          "menu.choice.auto": "automático",
-@@ -217,7 +217,7 @@
+@@ -223,7 +223,7 @@
          "menu.page_about.untested": "O jogo as lê; o efeito delas neste host é desconhecido.",
          "menu.status.no_hooks": "Sem hooks nesta build: as configurações do jogo não são alteradas.",
          "menu.status.this_run": "Nesta execução: {0}.",
@@ -472,10 +471,10 @@ index 19e0bb4b..153f5299 100644
          "menu.value.title": "jogo",
          "menu.when.env": "ambiente",
 diff --git a/locales/ru.json b/locales/ru.json
-index d7cb8424..03fcd7cc 100644
+index d68dffc43..757b69e41 100644
 --- a/locales/ru.json
 +++ b/locales/ru.json
-@@ -183,7 +183,7 @@
+@@ -187,7 +187,7 @@
      "look.text.medium": "Средний",
      "look.text.small": "Мелкий",
      "look.text.xlarge": "Очень крупный",
@@ -484,7 +483,7 @@ index d7cb8424..03fcd7cc 100644
      "menu.choice.1_level_down": "-1 уровень",
      "menu.choice.2_levels_down": "-2 уровня",
      "menu.choice.auto": "авто",
-@@ -215,7 +215,7 @@
+@@ -221,7 +221,7 @@
      "menu.page_about.untested": "Читается игрой; эффект на этом ПК не проверен.",
      "menu.status.no_hooks": "Нет хуков для этого билда: настройки игры не меняются.",
      "menu.status.this_run": "Сейчас: {0}.",
@@ -494,10 +493,10 @@ index d7cb8424..03fcd7cc 100644
      "menu.value.title": "игра",
      "menu.when.env": "переменная",
 diff --git a/locales/tr.json b/locales/tr.json
-index 0de3153c..12f9a1da 100644
+index a165f4dee..0184629d8 100644
 --- a/locales/tr.json
 +++ b/locales/tr.json
-@@ -186,7 +186,7 @@
+@@ -190,7 +190,7 @@
          "look.text.medium": "Orta",
          "look.text.small": "Küçük",
          "look.text.xlarge": "Çok büyük",
@@ -506,7 +505,7 @@ index 0de3153c..12f9a1da 100644
          "menu.choice.1_level_down": "1 seviye düşük",
          "menu.choice.2_levels_down": "2 seviye düşük",
          "menu.choice.auto": "oto",
-@@ -218,7 +218,7 @@
+@@ -224,7 +224,7 @@
          "menu.page_about.untested": "Oyun tarafından okunur; bu sistemdeki etkisi bilinmiyor.",
          "menu.status.no_hooks": "Bu sürüm için hook yok: oyun ayarları değiştirilmiyor.",
          "menu.status.this_run": "Bu oturum: {0}.",
@@ -516,10 +515,10 @@ index 0de3153c..12f9a1da 100644
          "menu.value.title": "oyun",
          "menu.when.env": "ortam",
 diff --git a/locales/zh-CN.json b/locales/zh-CN.json
-index ca3ba4cb..5a197433 100644
+index a2ab2244f..ba1165842 100644
 --- a/locales/zh-CN.json
 +++ b/locales/zh-CN.json
-@@ -189,7 +189,7 @@
+@@ -193,7 +193,7 @@
          "look.text.medium": "中",
          "look.text.small": "小",
          "look.text.xlarge": "特大",
@@ -528,7 +527,7 @@ index ca3ba4cb..5a197433 100644
          "menu.choice.1_level_down": "降 1 级",
          "menu.choice.2_levels_down": "降 2 级",
          "menu.choice.auto": "自动",
-@@ -221,7 +221,7 @@
+@@ -227,7 +227,7 @@
          "menu.page_about.untested": "游戏会读取，但在本机上的实际效果未知。",
          "menu.status.no_hooks": "当前版本无挂钩：不会更改游戏设置。",
          "menu.status.this_run": "本次运行：{0}。",
@@ -538,10 +537,10 @@ index ca3ba4cb..5a197433 100644
          "menu.value.title": "游戏原值",
          "menu.when.env": "环境变量",
 diff --git a/locales/zh-TW.json b/locales/zh-TW.json
-index 046de9cf..89819ec3 100644
+index fe43b2c71..0273e812a 100644
 --- a/locales/zh-TW.json
 +++ b/locales/zh-TW.json
-@@ -188,7 +188,7 @@
+@@ -192,7 +192,7 @@
          "look.text.medium": "中",
          "look.text.small": "小",
          "look.text.xlarge": "特大",
@@ -550,7 +549,7 @@ index 046de9cf..89819ec3 100644
          "menu.choice.1_level_down": "降 1 級",
          "menu.choice.2_levels_down": "降 2 級",
          "menu.choice.auto": "自動",
-@@ -220,7 +220,7 @@
+@@ -226,7 +226,7 @@
          "menu.page_about.untested": "遊戲會讀取，但在本機上的實際效果未知。",
          "menu.status.no_hooks": "目前版本無掛鉤：不會變更遊戲設定。",
          "menu.status.this_run": "本次執行：{0}。",

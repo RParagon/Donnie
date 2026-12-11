@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 19:16:53 +0000
+Subject: [PATCH 09/10] Pipelines: while the title is held and Windows' commit
+ headroom is low, all workers but two wait before each pipeline
+ (DONNIE_ALPHA_COMPILE_GUARD=1, off by default)
+
+The idea is VODKA's (skuza-oss/vodka 5120b1b, its issue 129: commit exhausted by the bulk compile on PCs
+with many cores; GPL-3.0-or-later). Here it reads larp's own drawn-pipeline commit guard (below 4 GiB until
+back to 6 GiB, counting what the page file can still grow) instead of sampling again, waits before a
+pipeline is taken and never more than 15 s a pipeline.
+---
+ crates/larp-gpu/src/pipeline/make.rs | 73 ++++++++++++++++++++++++++++
+ 1 file changed, 73 insertions(+)
+
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index d03492850..37d89c0eb 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -2472,6 +2472,65 @@ fn workers() -> bool {
+     })
+ }
+ 
++/// Donnie Alpha (`DONNIE_ALPHA_COMPILE_GUARD=1`, off unless asked): while the title is held at
++/// its menu for the first pipelines and Windows' commit headroom is low (the drawn-pipeline
++/// guard's own reading: below 4 GiB until it is back to 6 GiB, counting what the page file can
++/// still grow), every worker but the first two waits before it takes its next pipeline, so the
++/// compiles in flight (each holds the driver's compiler memory) stop adding to the commit. The
++/// idea is VODKA's (skuza-oss/vodka 5120b1b, its issue 129: commit exhausted by the bulk compile
++/// on PCs with many cores); here it reads larp's guard instead of sampling again, and a worker
++/// never waits more than [`COMPILE_GUARD_MOST`] a pipeline, so a PC that stays low still
++/// compiles with all its workers, slowly. Before [`next`], never with a pipeline in hand: a
++/// title thread may wait for a popped one.
++fn wait_for_commit_headroom(worker: usize) {
++    if !compile_guard_asked() || worker < 2 || !holding_input() {
++        return;
++    }
++    // The guard's reading is otherwise as old as the last kept pipeline or the progress
++    // thread's sample (30 s): read anew every sixteenth pipeline taken here.
++    static TAKEN: AtomicU64 = AtomicU64::new(0);
++    if TAKEN.fetch_add(1, Ordering::Relaxed).is_multiple_of(16) {
++        refresh_drawn_commit_guard();
++    }
++    if !compile_guard_waits(compile_guard_asked(), worker, holding_input(), DRAWN_COMMIT_LOW.load(Ordering::Relaxed)) {
++        return;
++    }
++    static SAID: AtomicBool = AtomicBool::new(false);
++    if !SAID.swap(true, Ordering::Relaxed) {
++        tracing::warn!(
++            "host pipeline workers: Windows commit headroom is low; all but two wait before each pipeline until it is \
++             back to 6 GiB (DONNIE_ALPHA_COMPILE_GUARD=1)"
++        );
++    }
++    let began = Instant::now();
++    let mut sampled = began;
++    while began.elapsed() < COMPILE_GUARD_MOST {
++        std::thread::sleep(Duration::from_millis(100));
++        if sampled.elapsed() >= Duration::from_secs(1) {
++            refresh_drawn_commit_guard();
++            sampled = Instant::now();
++        }
++        if !compile_guard_waits(true, worker, holding_input(), DRAWN_COMMIT_LOW.load(Ordering::Relaxed)) {
++            break;
++        }
++    }
++}
++
++/// The longest a worker waits for commit headroom before one pipeline.
++const COMPILE_GUARD_MOST: Duration = Duration::from_secs(15);
++
++/// Whether `DONNIE_ALPHA_COMPILE_GUARD=1` asks for [`wait_for_commit_headroom`].
++fn compile_guard_asked() -> bool {
++    static ASKED: OnceLock<bool> = OnceLock::new();
++    *ASKED.get_or_init(|| std::env::var("DONNIE_ALPHA_COMPILE_GUARD").is_ok_and(|v| v.trim() == "1"))
++}
++
++/// Whether worker `worker` waits now: asked for, not one of the first two, the title held at
++/// its menu, and the commit headroom low.
++fn compile_guard_waits(asked: bool, worker: usize, held: bool, commit_low: bool) -> bool {
++    asked && worker >= 2 && held && commit_low
++}
++
+ /// Whether the workers run at normal priority while the title is held at
+ /// its menu ([`holding_input`]), and below normal only from then on.
+ /// `LARP_PIPELINE_HOLD_PRIORITY=normal|below`.
+@@ -2756,6 +2815,7 @@ fn spawn_worker_slot(hold_role: Option<(usize, usize)>) -> bool {
+                 WORKERS.fetch_sub(1, Ordering::Relaxed);
+                 return;
+             }
++            wait_for_commit_headroom(slot);
+             let asked = Instant::now();
+             let p = next(slot);
+             // A draw asked for it before this worker took it: raised from the
+@@ -3517,6 +3577,19 @@ mod tests {
+         assert_eq!(over_limit.headroom(), 0);
+     }
+ 
++    #[test]
++    fn only_spare_workers_wait_for_commit_headroom_and_only_in_the_hold() {
++        // Asked for, a third worker, the title held, the commit low: waits.
++        assert!(compile_guard_waits(true, 2, true, true));
++        assert!(compile_guard_waits(true, 23, true, true));
++        // The first two always compile; nothing waits in play, with headroom, or unasked.
++        assert!(!compile_guard_waits(true, 0, true, true));
++        assert!(!compile_guard_waits(true, 1, true, true));
++        assert!(!compile_guard_waits(true, 2, false, true));
++        assert!(!compile_guard_waits(true, 2, true, false));
++        assert!(!compile_guard_waits(false, 2, true, true));
++    }
++
+     #[test]
+     fn headroom_counts_what_the_page_file_can_still_grow() {
+         const GIB: u64 = 1 << 30;

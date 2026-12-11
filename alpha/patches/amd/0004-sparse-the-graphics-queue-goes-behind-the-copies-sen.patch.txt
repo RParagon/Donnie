@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: larp-amd-fix <larp-amd-fix@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 07:23:17 +0100
-Subject: [PATCH 4/6] sparse: the graphics queue goes behind the copies sent so
- far before it maps or unmaps tiles of the pieces' buffers (issue 698)
+Subject: [PATCH 04/10] sparse: the graphics queue goes behind the copies sent
+ so far before it maps or unmaps tiles of the pieces' buffers (issue 698)
 
 The copy queue writes other chunks of the pieces' buffers while the graphics queue
 changed their tile mappings; D3D12's debug layer calls that a race (message 1047), and
@@ -20,10 +20,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 28 insertions(+)
 
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 7e50ff3e..bfd2f495 100644
+index d59d8a017..4564ac3a6 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
-@@ -10605,6 +10605,13 @@ impl Host {
+@@ -10637,6 +10637,13 @@ impl Host {
          send();
      }
  
@@ -38,7 +38,7 @@ index 7e50ff3e..bfd2f495 100644
      /// (`crate::sparse::send`, under the submission lock): a fence of
      /// their own is signalled behind them there, for the copy queue
 diff --git a/crates/larp-gpu/src/sparse.rs b/crates/larp-gpu/src/sparse.rs
-index 21821a5a..5a3ee100 100644
+index 21821a5a9..5a3ee1007 100644
 --- a/crates/larp-gpu/src/sparse.rs
 +++ b/crates/larp-gpu/src/sparse.rs
 @@ -481,6 +481,8 @@ pub(crate) fn send(host: &crate::host::Host) {
