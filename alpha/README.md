@@ -42,6 +42,12 @@ Uma mudança de comportamento por versão, cada uma com a sua chave. Na 1.1.0 a 
 As outras duas novidades de comportamento (nº 7 e nº 10) vêm **desligadas** e ligam pelas opções do launcher, para o
 painel medir cada uma (`/api/opcoes`) antes de virarem padrão numa versão seguinte.
 
+
+**Quem atualiza do 1.0.1 refaz os shaders na primeira partida.** O cache do larp tem no nome de cada shader o hash do
+código do tradutor, e o tradutor mudou entre o v1.3.0 e o v1.3.1-rc.4. Nada se perde nem quebra (o cache antigo só não
+é achado), mas os primeiros dias da 1.1.0 no painel vão ter mais partidas fazendo shaders, que é quando mais cai: julgar
+a versão pelas partidas longas e pela comparação nos mesmos PCs, não pela taxa dos primeiros dias.
+
 ## O que muda em relação ao larp da base
 
 Os patches ficam em `patches/<gpu>/` (`.patch.txt`, pela política de arquivos do repositório), um commit cada, aplicados
