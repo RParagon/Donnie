@@ -1,34 +1,20 @@
 {
-  "base": "larp v1.3.1-rc.4 (LarpCity, GPL-3.0-or-later)",
-  "repository": "https://github.com/larpcity/larp.git",
-  "bundle": {
-    "url": "https://github.com/RParagon/Launcher-do-rafa/releases/download/larp-v1.3.1-rc.4/larp-repositorio.bundle",
-    "sha256": "111cc0afaac3a1b5bc9ff549800b87b76d6215766ed262617fbec786ce158808"
+  "base": "VODKA v0.7.0 (skuza, GPL-3.0; a fork of larp, LarpCity)",
+  "repository": "https://github.com/skuza-oss/vodka.git",
+  "tag": "v0.7.0",
+  "commit": "ad61e45734ef790fe2de3f16e425eb566e48fc2d",
+  "source_backup": {
+    "url": "https://github.com/RParagon/Launcher-do-rafa/releases/download/vodka-v0.7.0/vodka-v0.7.0-source.zip",
+    "sha256": "f3509b1a1355573380ea60312fe4313f50860debf54980b03089294de2d56fba",
+    "folder": "skuza-oss-vodka-663e729"
   },
-  "nvidia": {
-    "branch": "release/v1.3.1",
-    "ref": "refs/tags/v1.3.1-rc.4",
-    "commit": "68ab8ca4225e43c7211ad1c96bd2a43694b760ef",
-    "full": {
-      "asset": "larp-v1.3.1-rc.4-windows-nvidia-FULL.zip",
-      "urls": [
-        "https://github.com/RParagon/Launcher-do-rafa/releases/download/larp-v1.3.1-rc.4/larp-v1.3.1-rc.4-windows-nvidia-FULL.zip"
-      ],
-      "sha256": "472225c05981ab0f7782abb4a5a41bf082a5a736b6d083bebc2f249c25059c6b",
-      "dxil": 174
-    }
-  },
-  "amd": {
-    "branch": "release/amd-v1.3.1",
-    "ref": "refs/tags/v1.3.1-amd-rc.4",
-    "commit": "2554c234e05ef6e748407c03727e47ebd8eebe6f",
-    "full": {
-      "asset": "larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip",
-      "urls": [
-        "https://github.com/RParagon/Launcher-do-rafa/releases/download/larpamd-v1.3.1-amd-rc.4/larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip"
-      ],
-      "sha256": "5453b8e75df84b4e25277dea33fd084bf4bb545e7c658f2edbdef4ae75c962cf",
-      "dxil": 176
-    }
+  "full": {
+    "asset": "vodka-windows.zip",
+    "urls": [
+      "https://github.com/RParagon/Launcher-do-rafa/releases/download/vodka-v0.7.0/vodka-windows.zip",
+      "https://github.com/skuza-oss/vodka/releases/download/v0.7.0/vodka-windows.zip"
+    ],
+    "sha256": "3a7877dc5a4fe3c745c7cad81590d36bd73beb274b243af593bfbe83eb723760",
+    "dxil": 95
   }
 }

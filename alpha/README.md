@@ -1,28 +1,71 @@
 # Donnie Alpha
 
 O terceiro pacote do Donnie para o Launcher do Rafa, ao lado do Donnie beta (a raiz deste repositório) e do Donnie
-AMD ([amd/](../amd/)), que continuam iguais. A base é o **larp v1.3.1-rc.4** (LarpCity, GPL-3.0-or-later), com o melhor
-do que o Clancy e o VODKA fizeram em cima do larp, as correções que os dados do painel do launcher pediram e o visual
-do Donnie. Sai para NVIDIA e para AMD.
+AMD ([amd/](../amd/)), que continuam iguais. **Desde a 2.0.0 a base é o VODKA v0.7.0** (skuza, GPL-3.0; um fork do larp,
+LarpCity), o port com mais FPS no painel do launcher, com as correções do larp e do Clancy que o VODKA ainda não tinha,
+as do próprio Alpha e o visual do Donnie. Uma série de patches só; os pacotes NVIDIA e AMD mudam só no nome.
 
-> **Estado:** os patches aplicam com `git am` no commit fixado e as duas árvores passam no
-> `cargo check --target x86_64-pc-windows-msvc` (com os testes). **Nada foi testado em jogo**: quem diz se ficou melhor
-> é o painel do launcher.
+> **Estado:** a série aplica com `git am` no commit fixado e a árvore passa no
+> `cargo check --target x86_64-pc-windows-msvc --workspace --all-targets` sem nenhum aviso. **Nada foi testado em
+> jogo**: quem diz se ficou melhor é o painel do launcher.
 
 ## Base fixada
 
-`upstream.json` fixa, por GPU, o commit exato do upstream e o pacote FULL que saiu dele, os dois conferidos por SHA-256:
+`upstream.json` fixa o commit exato do VODKA e o pacote de release que saiu dele, os dois conferidos por SHA-256:
 
-| GPU | Tag | Commit | Pacote FULL |
-|---|---|---|---|
-| NVIDIA | `v1.3.1-rc.4` | `68ab8ca4225e` | `larp-v1.3.1-rc.4-windows-nvidia-FULL.zip` (174 shaders) |
-| AMD | `v1.3.1-amd-rc.4` | `2554c234e05e` | `larp-v1.3.1-amd-rc.4-windows-amd-FULL.zip` (176 shaders) |
+| Tag | Commit | Pacote |
+|---|---|---|
+| `v0.7.0` | `ad61e45734ef` | `vodka-windows.zip` (95 shaders em `shader-replace/`) |
 
-O código vem do upstream (github.com/larpcity/larp). Se ele não responder, vem do backup completo do repositório que o
-launcher guarda (`larp-repositorio.bundle`, release `larp-v1.3.1-rc.4`; as tags de release candidate não estão em
-nenhum branch, então o pin diz a ref). Os pacotes FULL vêm dos backups do launcher.
+O código vem de github.com/skuza-oss/vodka. Se ele não responder, vem do zip de código que o launcher guarda (release
+`vodka-v0.7.0` do Launcher do Rafa), que vira um commit só antes da série. O pacote vem do backup do launcher ou da
+release do VODKA.
 
-## 1.2.0: o conserto do larp para a `+0x2279daa`
+**Requisito novo:** o VODKA compila para `x86-64-v3`, então o Donnie Alpha 2.0 precisa de processador com **AVX2**
+(Intel Haswell/2013 ou mais novo, AMD Ryzen/Excavator ou mais novo). É o mesmo requisito do VODKA.
+
+## 2.0.0: o VODKA como base
+
+Por que o VODKA: no painel (30 dias), o VODKA v0.7.0 tem a maior média de FPS (25,9, contra 21,7 do larp) e o 1% mais
+lento mais alto (21,7). Ele já faz, do seu jeito, várias mudanças do Alpha 1.x: não precisa do empréstimo da 1.2.0,
+porque mantém o pool total do jogo e baixa só as categorias (a `+0x2279daa` não aparece em nenhum relatório do VODKA);
+já limita os compiladores na AMD (nº 2 antiga), reserva o orçamento de posicionamento de forma atômica (nº 4), põe os
+tiles depois das cópias (nº 5), troca o `clzero` (nº 7), pausa a compilação com pouca memória (nº 10) e encerra o jogo
+num `WM_CLOSE` (metade da nº 9).
+
+O que a série põe em cima, na ordem em que aplica:
+
+| # | Mudança | De onde | Por quê | Padrão e chave |
+|---|---|---|---|---|
+| 1 | As flags de modo do tradutor de shaders voltam ao valor anterior mesmo depois de um panic; um shader que dá panic fica marcado como "não traduz", em vez de cada pipeline tentar de novo | larp, pull request 1586 (cf0996a2) | `0xC0000409` (a queda mais comum do VODKA, 84 relatórios) e shaders errados depois de um panic | correção pura |
+| 2 | Uma linha de console que não dá para escrever (pipe do launcher fechado ou cheio) é descartada, em vez de virar panic | larp, 2755 (e59310e2) | `0xC0000409` quando o launcher fecha ou entope a saída | correção pura |
+| 3 | O panic escreve primeiro o `crashes.log` e só depois o stderr, ignorando falha | larp, 6110 (08ecc819) | o relatório de queda se perdia com a saída presa | correção pura |
+| 4 | Views de raiz sem endereço e tabelas de heap vazias leem um buffer de zeros, em vez de ficarem sem nada; views de vértice e índice cortadas ao que a cópia tem; um índice sem bytes descarta o desenho | larp, lysergia25, pull request 6324 (c0c3d19b) | falhas de página na GPU (TDR, "device removed") | correção pura |
+| 5 | A memória de GPU de um heap liberado só é solta depois de largar a trava que a guarda | larp, Yahia Kemari, 6276 (134918fa) | travadas e esperas longas na liberação | correção pura |
+| 6 | Uma cópia para um sub-recurso além do fim da textura falha fechada, sem gravar `CopyTextureRegion` | larp, Juliano Laranjeira, 2259 (2447376c) | falha de página na GPU | correção pura |
+| 7 | A leitura adiada dos retângulos copia sob a trava das peças, e só se a peça ainda é a mesma; o pager solta as peças antes de devolver o bloco | larp, ExzoTikStyle, 6285 (aef59fad) | lixo ou falha de página quando uma peça era liberada no meio | correção pura |
+| 8 | A guarda contra estruturas de RT não construídas ganha a chave do Alpha | Clancy 00aa1ce (já no VODKA como `LARP_DROP_UNBUILT_RT`) | "device removed" em RT nas AMD | só AMD por padrão; `DONNIE_ALPHA_SKIP_UNBUILT_RT=1` liga em toda placa, `=0` desliga |
+| 9 | Quando a placa é removida, o log diz o contexto da remoção e espera 5 s antes do `abort()` | larp, lysergia25 (bf2956e3) | o relatório de queda dizia só `0xC0000409`, sem o motivo | ligada |
+| 10 | Na partida, para com o motivo quando faltam DLLs do próprio jogo ao lado do executável (antiga nº 6) | Alpha | `+0x2237178`: cópia do jogo incompleta (73 relatórios do VODKA) | ligada; `DONNIE_ALPHA_ALLOW_MISSING=1` |
+| 11 | A guarda do compilador AMD (`LARP_COMPILER_GUARD`) também pega escritas inválidas dentro do `amdxc64.dll`, não só leituras perto de 0 | Alpha (antiga nº 3) | `amdxc64.dll+0xd5aab0` e `+0xe8f875`, "write 0x2000000c" (133 relatórios do VODKA) | ligada nas AMD; `DONNIE_ALPHA_COMPILER_GUARD_WIDE=0` volta ao filtro do VODKA |
+| 12 | Fim de jogo: a limpeza do fim leva no máximo 5 s e o processo acaba no máximo 15 s depois (a outra metade da antiga nº 9) | Clancy 3536414 | o processo ficava aberto sem janela, e o launcher seguia dizendo que o jogo estava aberto | correção pura |
+| 13 | Visual do Donnie: menu F10 com o título "Donnie Alpha", paleta "donnie" no painel (ameixa, rosa e laranja; `LARP_OVERLAY_PALETTE` ainda escolhe outra), janela, log e terminal; abre pelo Launcher do Rafa (`LAUNCHERDORAFA_DONNIE=1`, ou `DONNIE_DEV=1`) | Alpha | identidade do Donnie; erros do Alpha separados no painel | — |
+
+O executável é compilado como `vodka.exe` e vai no pacote como `bin/donnie-alpha.exe`. O `vodka-launcher.exe`, os
+scripts e a pasta `linux/` do VODKA ficam de fora: o Launcher do Rafa abre o `donnie-alpha.exe` com as próprias
+configurações. As chaves do VODKA (`LARP_*`) continuam valendo como no VODKA.
+
+**Como julgar:** contra o VODKA v0.7.0 e o Alpha 1.2.0, nos mesmos PCs: quedas por partida (`0xC0000409`, `amdxc64`,
+"device removed"), FPS médio e 1% mais lento, e a `+0x2237178` (agora deve virar uma mensagem clara antes do jogo
+abrir). A nº 1 muda o tradutor, então a primeira partida refaz os shaders.
+
+A queda "memory allocation of 4194304 bytes failed" (45 relatórios, quase todos com frame generation em RTX 5060) não
+tem correção própria: os buffers de 4 MiB do frame generation são memória da GPU, e o único de CPU desse tamanho é
+alocado uma vez e reaproveitado. A leitura é que o Windows ficou sem memória (commit) e esse pedido foi só o último.
+
+## Antes da 2.0 (base larp v1.3.1-rc.4)
+
+### 1.2.0: o conserto do larp para a `+0x2279daa`
 
 A mudança da 1.2.0 é a nº 11 (nº 10 na série AMD): o conserto de raiz que o larp publicou em 13/12/2026 para a queda
 mais comum do larp e do Alpha (larp main `1543b9a6`, pull request 2203, do Gauss999, com a correção das páginas pequenas
@@ -52,7 +95,7 @@ cair muito), as partidas de 10 minutos ou mais e o "device removed" (se subir, o
 for the streaming around a point" mostram cada pausa em que houve empréstimo. Os shaders **não** são refeitos ao
 atualizar da 1.1.0 (o tradutor não mudou).
 
-## 1.1.0: o melhor do larp, do Clancy e do VODKA
+### 1.1.0: o melhor do larp, do Clancy e do VODKA
 
 Como foi escolhido (painel do Launcher do Rafa, 7 dias até 11/12/2026, e o código dos três, dos backups do launcher):
 
@@ -78,7 +121,7 @@ código do tradutor, e o tradutor mudou entre o v1.3.0 e o v1.3.1-rc.4. Nada se 
 é achado), mas os primeiros dias da 1.1.0 no painel vão ter mais partidas fazendo shaders, que é quando mais cai: julgar
 a versão pelas partidas longas e pela comparação nos mesmos PCs, não pela taxa dos primeiros dias.
 
-## O que muda em relação ao larp da base
+### O que muda em relação ao larp da base
 
 Os patches ficam em `patches/<gpu>/` (`.patch.txt`, pela política de arquivos do repositório), um commit cada, aplicados
 com `git am` em ordem. A numeração abaixo é a da série NVIDIA; a AMD não tem a nº 2 (a base AMD já faz).
@@ -98,7 +141,7 @@ com `git am` em ordem. A numeração abaixo é a da série NVIDIA; a AMD não te
 | 11 | **(1.2.0, do larp main 1543b9a6, pull request 2203)** Durante a pausa em que o jogo espera o streaming em volta de um ponto, o orçamento baixado empresta o que falta (mais 64 MiB), até o uso do pool mais o espaço livre da placa e nunca acima do orçamento do jogo; acabou a pausa, volta ao baixo. Substitui o empréstimo antigo da nº 1. Ver "1.2.0" acima | `+0x2279daa`: o próprio jogo para achando que o streaming travou (larp issue 1523) | **ligada: é a mudança da 1.2.0**; `DONNIE_ALPHA_STREAM_LEND=0` desliga |
 | 12 | Visual do Donnie no menu F10 (painel ameixa, faixa rosa e laranja, título "DONNIE ALPHA"), na janela, no log e no terminal; abre pelo Launcher do Rafa (`LAUNCHERDORAFA_DONNIE=1`, ou `DONNIE_DEV=1`) | identidade do Donnie; erros do Alpha separados dos do larp no painel | — |
 
-### O orçamento de texturas (a mudança da 1.1.0)
+#### O orçamento de texturas (a mudança da 1.1.0)
 
 A queda mais comum do larp e do Alpha é `0x80000003` em `+0x2279daa`: o próprio jogo para quando fica pausado num
 carregamento com o pool de streaming cheio. O larp diz que ainda não tem correção e que acontece com o orçamento muito
@@ -121,7 +164,7 @@ para o Alpha.
 partidas de 10 minutos ou mais e o "device removed" (se subir, o orçamento maior está apertando a placa e a chave
 `DONNIE_ALPHA_STREAM_AUTO=third` volta atrás sem versão nova).
 
-### Histórico
+#### Histórico
 
 - **1.0.1**: a nº 1 voltou ao comportamento do larp. No primeiro dia da 1.0.0 o Alpha pareceu pior que o larp v1.3.0
   nas placas de 8 GB. Com ela desligada os números da AMD não mudaram (39% de quedas na 1.0.0 e na 1.0.1, contra 26% do
@@ -146,23 +189,24 @@ python alpha/build.py --gpu nvidia --workspace C:/b/ws --dependencies C:/b/deps 
 python alpha/build.py --gpu amd    --workspace C:/b/ws --dependencies C:/b/deps --output C:/b/out
 ```
 
-O script baixa e confere o FULL, busca o commit fixado, aplica a série e compila com
-`LARP_BUILD=<versão>-<gpu> cargo build --release --locked -p larp`. Os shaders compilados vêm do FULL byte a byte, porque a série não mexe em shaders. Sai
+O script baixa e confere o pacote do VODKA, busca o commit fixado (ou usa o zip de código do launcher), aplica a série
+e compila com `VODKA_BUILD_ID=donnie-alpha-<versão>-<gpu>`, `RUSTFLAGS=-C target-cpu=x86-64-v3` e
+`cargo build --release --locked -p larp`. Os shaders compilados vêm do pacote do VODKA byte a byte, porque a série não mexe em shaders. Sai
 `donnie-alpha-<versão>-windows-<gpu>.zip`, com o `.sha256` ao lado:
 
-- `bin/donnie-alpha.exe`, e ao lado dele o que o FULL traz: D3D12 Agility, DLSS, FSR, runtime do Visual C++ e
-  `shader-replace/`.
-- Ficam de fora os atalhos `.cmd`/`.bat`/`.ps1` do larp e o `options.ini`, que abrem o `larp.exe` pelo nome. O launcher
-  abre o `donnie-alpha.exe` com as próprias configurações.
-- `source/larp/`: o código completo, já com os patches (GPL-3.0, com `LICENSE` e `Cargo.lock`). `source/donnie-alpha/`:
+- `bin/donnie-alpha.exe`, e ao lado dele o que o pacote do VODKA traz: SDL3, D3D12 Agility, DLSS, Streamline, FSR e
+  `shader-replace/`. Na raiz do zip: `LICENSE`, `licenses/`, `vodka-README.md` e `vodka-CHANGELOG.md`.
+- Ficam de fora o `vodka.exe`, o `vodka-launcher.exe`, os scripts (`.cmd`/`.bat`/`.ps1`/`.sh`, `scripts/`) e `linux/`.
+- `source/vodka/`: o código completo, já com os patches (GPL-3.0, com `LICENSE` e `Cargo.lock`). `source/donnie-alpha/`:
   este script, os pins e os patches.
-- `DONNIE-ALPHA.json`: commits, SHA-256 de cada patch, do FULL e do exe.
+- `DONNIE-ALPHA.json`: commits, SHA-256 de cada patch, do pacote do VODKA e do exe.
 
 O workflow "Donnie Alpha: versão" faz o mesmo para as duas GPUs. Ele só publica a release `donniealpha-v<versão>`
 quando a opção `publicar` é marcada.
 
 ## Atualizar a série
 
-Num clone do larp: faça checkout de `68ab8ca4` (NVIDIA, tag `v1.3.1-rc.4`) ou `2554c234` (AMD, tag `v1.3.1-amd-rc.4`), aplique `git am alpha/patches/<gpu>/*`,
-faça o commit da mudança e exporte com
-`git format-patch --no-signature --zero-commit <commit-base>..HEAD -o alpha/patches/<gpu>`. Depois troque a extensão para `.patch.txt` (a política de arquivos do repositório) e suba `version.txt`.
+Num clone do VODKA: faça checkout de `ad61e457` (tag `v0.7.0`), aplique `git am alpha/patches/vodka/*`, faça o commit
+da mudança antes do commit do visual (que fica sempre por último) e exporte com
+`git format-patch --no-signature --zero-commit v0.7.0..HEAD -o alpha/patches/vodka`. Depois troque a extensão para
+`.patch.txt` (a política de arquivos do repositório) e suba `version.txt`.

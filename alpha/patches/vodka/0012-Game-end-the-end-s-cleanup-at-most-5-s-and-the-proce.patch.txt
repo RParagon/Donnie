@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ka1qux <80919110+ka1qux@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 06:24:28 +0000
+Subject: [PATCH 12/13] Game end: the end's cleanup at most 5 s, and the
+ process ended at the latest 15 s after the end began
+
+VODKA v0.7.0 already ends the title on a WM_CLOSE sent straight (Task
+Manager's End task, Windows 11's Alt+Tab close, taskkill without /F):
+larp_gpu::closes_game_window takes WM_CLOSE as well as SC_CLOSE, so that
+half of Donnie Alpha's 0009 (Clancy 3536414) needs nothing. The other
+half was missing: once the end began, a step waiting for ever (a lock a
+stuck thread keeps, in the pads' shutdown or the pipeline cache's save;
+or `then`, after which `late` waits on `finish` for ever) kept the
+process alive with the window gone, and a launcher went on saying the
+game was open.
+
+Now end()'s cleanup runs on a thread of its own and is given 5 s, after
+which the process ends without it and the step it was on is logged; and
+end_title starts a last-word thread that ends the process 15 s after the
+end began whatever holds it. The 15 s covers the suspend's second, the
+save drain's 3 s grace (xgamesave::shutdown) and the cleanup's 5 s, so
+nothing that finishes today is cut. Cut short, nothing is torn: the warm
+manifest is renamed into place whole and the created list's incomplete
+tail is dropped at the next start.
+
+(ported from Clancy ka1qux/clancy-larp 1fcac45, via Donnie Alpha 0009
+on larp v1.3.1-rc.4) onto VODKA v0.7.0. Pure fix, no switch.
+Checked: cargo xwin check --workspace --all-targets for
+x86_64-pc-windows-msvc, no errors, no warnings; the existing
+lost_window_suspends_once_and_has_a_deadline test's 6 s bound still
+holds (Windows only, not run here).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/larp-hle/src/modules/lifecycle.rs | 53 ++++++++++++++++++++++--
+ 1 file changed, 49 insertions(+), 4 deletions(-)
+
+diff --git a/crates/larp-hle/src/modules/lifecycle.rs b/crates/larp-hle/src/modules/lifecycle.rs
+index 66954e5..02fce29 100644
+--- a/crates/larp-hle/src/modules/lifecycle.rs
++++ b/crates/larp-hle/src/modules/lifecycle.rs
+@@ -259,8 +259,31 @@ pub(crate) fn end_title(why: &'static str, then: Box<dyn FnOnce() + Send>) {
+         std::thread::sleep(SUSPEND_DEADLINE);
+         late("did not finish suspending in time");
+     });
++    // The last word: the process ends by this time whatever holds the steps
++    // above (the save drain, `then`, or [`end`]'s cleanup waiting on a lock
++    // a stuck thread keeps; `late` then waits on `finish` for ever). A
++    // process left running with the game's window gone keeps a launcher
++    // saying the game is open. (From Clancy, ka1qux/clancy-larp 1fcac45, via
++    // Donnie Alpha 0009.)
++    std::thread::spawn(|| {
++        larp_tracy::thread_name("larp: end deadline");
++        std::thread::sleep(END_DEADLINE);
++        tracing::warn!(
++            seconds = END_DEADLINE.as_secs(),
++            "title: still running after the end began; the process is ended now"
++        );
++        // SAFETY: ends this process.
++        unsafe { TerminateProcess(GetCurrentProcess(), 0) };
++    });
+ }
+ 
++/// How long [`end`]'s cleanup may take.
++const CLEANUP_DEADLINE: Duration = Duration::from_secs(5);
++/// How long after the end began the process ends whatever happens
++/// ([`end_title`]): the suspend's second, the save drain's three, the
++/// cleanup's five, and room for `then`.
++const END_DEADLINE: Duration = Duration::from_secs(15);
++
+ /// Set in the environment of a relaunched `larp`: an inherited handle
+ /// of the process it replaces.
+ const RELAUNCHED_FROM: &str = "LARP_RELAUNCHED_FROM";
+@@ -318,10 +341,32 @@ pub fn wait_for_previous() {
+ }
+ 
+ fn end() {
+-    // Release stiff DualSense triggers and stop pad rumble before ending.
+-    super::gameinput::shutdown();
+-    // Compiled host pipelines kept for the next run.
+-    larp_gpu::pipeline::save_pipeline_cache();
++    // The cleanup on a thread of its own, for [`CLEANUP_DEADLINE`] at most:
++    // a step that waits for ever (a lock a stuck thread keeps) no longer
++    // keeps the process alive, and which step it was is said. Cut short,
++    // nothing is torn: the warm manifest is renamed into place whole and
++    // the created list's incomplete tail is dropped at the next start.
++    // (From Clancy, ka1qux/clancy-larp 1fcac45, via Donnie Alpha 0009.)
++    let step = std::sync::Arc::new(Mutex::new("releasing the pads' triggers and rumble"));
++    let at = step.clone();
++    let (done, finished) = std::sync::mpsc::channel::<()>();
++    std::thread::spawn(move || {
++        larp_tracy::thread_name("larp: end cleanup");
++        // Release stiff DualSense triggers and stop pad rumble before ending.
++        super::gameinput::shutdown();
++        *at.lock().unwrap_or_else(|e| e.into_inner()) = "saving the pipeline cache";
++        // Compiled host pipelines kept for the next run.
++        larp_gpu::pipeline::save_pipeline_cache();
++        let _ = done.send(());
++    });
++    if finished.recv_timeout(CLEANUP_DEADLINE).is_err() {
++        let step = *step.lock().unwrap_or_else(|e| e.into_inner());
++        tracing::warn!(
++            step,
++            seconds = CLEANUP_DEADLINE.as_secs(),
++            "title: the end's cleanup did not finish; the process is ended without it"
++        );
++    }
+     // SAFETY: ends this process, as the console ends a suspended title.
+     unsafe { TerminateProcess(GetCurrentProcess(), 0) };
+ }

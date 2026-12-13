@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: lysergia25 <367628169+lysergia25@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 06:25:47 +0000
+Subject: [PATCH 09/13] fix(mips): wait before the abort only after a device
+ removal, and say the removal first
+
+unreached, the stop at a branch of the title's that is not transcribed,
+aborted at once in VODKA v0.7.0. That is right with the device working,
+but it is also reached after a lost device (a level that could not be
+read back), and then the process went before anything said the
+removal: the run ended with a mips line and no device-removed context.
+
+It now asks larp_gpu::device_removed (GetDeviceRemovedReason on the
+host device as it stands; it reads HOST directly and so never makes a
+device on a stopping path) and, only when the device is removed, says
+the removal's context itself (larp_gpu::log_removal_context, once a
+run, by whichever thread finds the removal; now pub and re-exported)
+and then waits 5 s, so the submitting thread can add its device-removed
+data and end the run itself. Every other stop is still at once. larp's
+unconditional 5 s sleep, which this commit removed upstream, never
+reached VODKA, so only the removal branch is ported.
+
+The decision is wait_before_abort, tested on its own
+(abort_tests::only_a_device_removal_delays_the_abort).
+
+(ported from larp bf2956e3) onto VODKA v0.7.0. On by default, with no
+switch: it changes only a path that already ends the process.
+
+Checked: cargo xwin check --locked --target x86_64-pc-windows-msvc
+--workspace --all-targets, no errors and no warnings; the test's pure
+function also run standalone under rustc --test (passes).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ apps/larp/src/mips.rs       | 32 ++++++++++++++++++++++++++++++++
+ crates/larp-gpu/src/host.rs | 13 ++++++++++++-
+ crates/larp-gpu/src/lib.rs  |  4 ++--
+ 3 files changed, 46 insertions(+), 3 deletions(-)
+
+diff --git a/apps/larp/src/mips.rs b/apps/larp/src/mips.rs
+index 9285a9e..598fe51 100644
+--- a/apps/larp/src/mips.rs
++++ b/apps/larp/src/mips.rs
+@@ -493,9 +493,28 @@ fn warn(kind: Warn, what: impl FnOnce() -> String) {
+ /// itself stops at a breakpoint. Said, then the process stops.
+ fn unreached(address: u64, what: &str) -> ! {
+     tracing::error!("mips: the title's branch at {address:#x} was reached ({what}), which is not transcribed; stopping");
++    // Reached after a lost device too (a level that could not be read back). Then, and
++    // only then, the submitting thread gets the time to add the device-removed data and
++    // end the run itself; this thread says the removal's context first (once a run, by
++    // whichever thread finds the removal), so the wait holds no part of it back. Any
++    // other stop is at once, as before (larp main bf2956e3).
++    if let Some(wait) = wait_before_abort(larp_gpu::device_removed()) {
++        larp_gpu::log_removal_context();
++        std::thread::sleep(wait);
++    }
+     std::process::abort()
+ }
+ 
++/// How long [`unreached`] waits before it stops the process: with the host device
++/// removed, [`REMOVAL_WAIT`], for the thread that submitted to add the device-removed
++/// data and end the run itself; otherwise not at all.
++fn wait_before_abort(removed: bool) -> Option<std::time::Duration> {
++    removed.then_some(REMOVAL_WAIT)
++}
++
++/// [`wait_before_abort`]'s wait after a device removal.
++const REMOVAL_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
++
+ /// The size each small whole handle was counted at.
+ static SMALL: LazyLock<Mutex<HashMap<u64, u32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+ 
+@@ -2702,6 +2721,19 @@ pub fn install(blake3_hex: &str, base: usize) -> Result<(), String> {
+     Ok(())
+ }
+ 
++#[cfg(test)]
++mod abort_tests {
++    use super::{REMOVAL_WAIT, wait_before_abort};
++
++    /// A branch reached with the device working stops the process at once; one reached
++    /// after a device removal waits for the removal's report first.
++    #[test]
++    fn only_a_device_removal_delays_the_abort() {
++        assert_eq!(wait_before_abort(false), None);
++        assert_eq!(wait_before_abort(true), Some(REMOVAL_WAIT));
++    }
++}
++
+ #[cfg(test)]
+ mod row_tests {
+     use super::*;
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 321a527..b9f2154 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -1227,12 +1227,23 @@ pub(crate) fn removal_context() -> String {
+     text
+ }
+ 
++/// Whether the host device has been removed (its `GetDeviceRemovedReason`
++/// fails); false while there is no device. Makes no device: it reads
++/// [`HOST`] as it stands rather than going through [`host`], so a caller on
++/// a stopping path never creates one (larp main bf2956e3).
++pub fn device_removed() -> bool {
++    HOST.get()
++        .and_then(Option::as_ref)
++        // SAFETY: a plain query.
++        .is_some_and(|host| unsafe { host.device.GetDeviceRemovedReason() }.is_err())
++}
++
+ /// Says [`removal_context`] in the log, once: called by whoever finds the
+ /// host device removed. Then the flights still in the line, with their
+ /// lists' pipelines (those the relay took out of it to land are said
+ /// where it finds the removal, [`Host::relay_land`]); not waited for if
+ /// another thread holds the line.
+-pub(crate) fn log_removal_context() {
++pub fn log_removal_context() {
+     static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+     if SAID.swap(true, Ordering::Relaxed) {
+         return;
+diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
+index d4df28b..eba1eec 100644
+--- a/crates/larp-gpu/src/lib.rs
++++ b/crates/larp-gpu/src/lib.rs
+@@ -167,8 +167,8 @@ pub mod wcdemand;
+ mod writers;
+ 
+ pub use host::{
+-    alt_enter, ask_display_mode, closes_game_window, display_mode_status, on_background_thread,
+-    on_every_report, on_failure, on_frame_thread, on_report, on_window_gone, on_window_input,
++    alt_enter, ask_display_mode, closes_game_window, device_removed, display_mode_status,
++    log_removal_context, on_background_thread, on_every_report, on_failure, on_frame_thread, on_report, on_window_gone, on_window_input,
+     set_frame_threads, window_input,
+ };
+ pub use hostmem::title_wc_heap;

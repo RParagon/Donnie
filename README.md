@@ -23,9 +23,9 @@ Donnie, com a troca NVIDIA / AMD. Sai pelo workflow "Donnie AMD: versão", em re
 
 ## Donnie Alpha
 
-O Donnie Alpha é o terceiro pacote, na pasta [alpha/](alpha/): a base é o **larp v1.3.1-rc.4** (LarpCity), fixado por
-commit e por SHA-256, com as correções que o painel do launcher pediu (as quedas mais comuns do larp), o que vale a pena
-do Clancy (ka1qux) e o visual do Donnie.
+O Donnie Alpha é o terceiro pacote, na pasta [alpha/](alpha/): desde a 2.0.0 a base é o **VODKA v0.7.0** (skuza; um
+fork do larp, LarpCity), fixado por commit e por SHA-256, com as correções do larp e do Clancy (ka1qux) que o VODKA não
+tinha, as do próprio Alpha e o visual do Donnie. Precisa de processador com AVX2.
 Sai para NVIDIA e AMD pelo workflow "Donnie Alpha: versão", em releases `donniealpha-v<versão>`. O Donnie beta e o
 Donnie AMD não mudam.
 

@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ka1qux <80919110+ka1qux@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 06:25:14 +0000
+Subject: [PATCH 08/13] gpu/rt: DONNIE_ALPHA_SKIP_UNBUILT_RT names the guard
+ over unbuilt top levels
+
+Clancy 00aa1ce (ka1qux/clancy-larp) drops, on AMD, a ray-tracing dispatch
+over a top level the title made but has not built yet, and one that walks
+the console's structures, instead of tracing the empty top level: with the
+driver's cache cold such a trace was seen not to end (device removed,
+0x887A0006). VODKA v0.7.0 already carries the same guard (rt::drop_unbuilt,
+from vodka-rdna 48c2cb4 / SousaTrashBin 747eec1), on for AMD only, behind
+LARP_DROP_UNBUILT_RT, so nothing of the behaviour is ported. This only adds
+the Alpha series' switch for it, read once with the other (OnceLock):
+
+  DONNIE_ALPHA_SKIP_UNBUILT_RT  unset: AMD only (VODKA's default, or
+                                LARP_DROP_UNBUILT_RT where set); 0: off;
+                                1: on for every card. Wins over
+                                LARP_DROP_UNBUILT_RT.
+
+Clancy 5134114 (no FSR frame generation calls after device removal or for
+an empty context) is also already in VODKA: fsrfg's Context::make and
+generate return an error on ffx::device_removed(), make refuses an empty
+picture (unfit_context), and VODKA sets no swap-chain generation callback.
+
+Checked: cargo xwin check --workspace --all-targets
+(x86_64-pc-windows-msvc), no new warnings; a test pins the precedence.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/larp-gpu/src/draw.rs |  2 +-
+ crates/larp-gpu/src/rt.rs   | 30 +++++++++++++++++++++++++++---
+ 2 files changed, 28 insertions(+), 4 deletions(-)
+
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index d1d62cc..0e3e3c0 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -4275,7 +4275,7 @@ impl State {
+             }
+             // A program that reads title memory by address and traces no host structure walks
+             // the console's structures, which nothing builds: the dispatch is dropped
+-            // (`LARP_DROP_UNBUILT_RT=0` runs it).
++            // (`DONNIE_ALPHA_SKIP_UNBUILT_RT=0` or `LARP_DROP_UNBUILT_RT=0` runs it).
+             if plan.memory && !plan.structures && !crate::rt::walks_unbuilt(&stage.shader.hash) {
+                 return false;
+             }
+diff --git a/crates/larp-gpu/src/rt.rs b/crates/larp-gpu/src/rt.rs
+index 603ffc0..325abf0 100644
+--- a/crates/larp-gpu/src/rt.rs
++++ b/crates/larp-gpu/src/rt.rs
+@@ -1441,16 +1441,40 @@ fn in_structure_memory(at: u64) -> bool {
+ }
+ 
+ /// Radeon can hang while tracing a top level that is still waiting
+-/// for its first build (vodka-rdna 48c2cb4, SousaTrashBin 747eec1).
++/// for its first build (vodka-rdna 48c2cb4, SousaTrashBin 747eec1; the same
++/// guard as Clancy 00aa1ce, ka1qux/clancy-larp).
+ /// Other adapters retain the existing empty-TLAS fallback by default.
++/// `DONNIE_ALPHA_SKIP_UNBUILT_RT` (`0` off, `1` on for every card), the
++/// Alpha series' name for it, wins over VODKA's `LARP_DROP_UNBUILT_RT`.
+ fn drop_unbuilt() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| drop_unbuilt_for(
+         larp_shader::emit::host_is_amd(),
+-        std::env::var("LARP_DROP_UNBUILT_RT").ok().as_deref(),
++        unbuilt_asked(
++            std::env::var("DONNIE_ALPHA_SKIP_UNBUILT_RT").ok(),
++            std::env::var("LARP_DROP_UNBUILT_RT").ok(),
++        )
++        .as_deref(),
+     ))
+ }
+ 
++/// What was asked of [`drop_unbuilt`]: the Alpha switch where it is set,
++/// else VODKA's.
++fn unbuilt_asked(alpha: Option<String>, vodka: Option<String>) -> Option<String> {
++    alpha.or(vodka)
++}
++
++#[test]
++fn the_alpha_switch_wins_over_vodkas() {
++    let s = |v: &str| Some(v.to_owned());
++    assert_eq!(unbuilt_asked(s("0"), s("1")), s("0"));
++    assert_eq!(unbuilt_asked(None, s("1")), s("1"));
++    assert_eq!(unbuilt_asked(s("1"), None), s("1"));
++    assert_eq!(unbuilt_asked(None, None), None);
++    assert!(!drop_unbuilt_for(true, unbuilt_asked(s("0"), None).as_deref()));
++    assert!(drop_unbuilt_for(false, unbuilt_asked(s("1"), s("0")).as_deref()));
++}
++
+ fn drop_unbuilt_for(amd: bool, asked: Option<&str>) -> bool {
+     match asked.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+         Some("1" | "on" | "true") => true,
+@@ -1478,7 +1502,7 @@ fn dropped_unbuilt(hash: &str, title: u64, why: &str) {
+             hash,
+             title = format_args!("{title:#x}"),
+             why,
+-            "host ray tracing: a dispatch over structures nothing has built is dropped (LARP_DROP_UNBUILT_RT=0 runs it)"
++            "host ray tracing: a dispatch over structures nothing has built is dropped (DONNIE_ALPHA_SKIP_UNBUILT_RT=0 runs it)"
+         );
+     }
+ }

@@ -1,11 +1,14 @@
-"""Donnie Alpha: builds the Launcher do Rafa's port on the base of larp (LarpCity, GPL-3.0-or-later).
+"""Donnie Alpha: builds the Launcher do Rafa's port on the base of VODKA (skuza, GPL-3.0; a fork of larp).
 
-The base is pinned (upstream.json; larp v1.3.1-rc.4 since Donnie Alpha 1.1.0): the exact upstream commit of
-each GPU's release and the exact FULL package it shipped in, both checked by SHA-256. Donnie Alpha's changes are the patch series in
-patches/<gpu>/, applied with `git am` in order; nothing else in the source changes. The FULL package
-gives everything that is not built from Rust: the D3D12 Agility runtime, DLSS/FSR, the VC runtime, and
-the replacement shaders (with their heap variants), which the series does not touch and are kept byte
-for byte. The zip carries the complete patched source (GPL-3.0) and this build.
+The base is pinned (upstream.json; VODKA v0.7.0 since Donnie Alpha 2.0.0): the exact upstream commit and the
+exact release package it shipped in (vodka-windows.zip), both checked by SHA-256. VODKA is one build for
+NVIDIA and AMD, so both GPUs are built from the same commit and the same series, patches/vodka/, applied
+with `git am` in order; nothing else in the source changes. The two zips differ only in their name and the
+build id, so the Launcher do Rafa keeps its two ports. The release package gives everything that is not built
+from Rust: the D3D12 Agility runtime, DLSS/Streamline, FSR, SDL3 and the replacement shaders (with their heap
+variants), which the series does not touch and are kept byte for byte. In the Donnie Alpha zip all of it
+sits under bin/, beside bin/donnie-alpha.exe, where the launcher looks. The zip carries the complete patched
+source (GPL-3.0) and this build.
 
     python alpha/build.py --gpu nvidia --workspace C:/b/ws --dependencies C:/b/deps --output C:/b/out
 """
@@ -23,15 +26,23 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 PINS = json.loads((ROOT / 'upstream.json').read_text(encoding='utf-8'))
 GPUS = ('nvidia', 'amd')
+SERIES = 'vodka'
 EXE = 'donnie-alpha.exe'
-SHADERS = 'bin/shader-replace/'
-# Packaged larp files that the launcher does not use: helpers that start or set up `larp.exe` by name
-# (the launcher starts donnie-alpha.exe itself, with its own settings), and larp's own options file.
-LEFT_OUT_SUFFIXES = ('.cmd', '.bat', '.ps1')
-LEFT_OUT = {'bin/larp.exe', 'options.ini'}
-RENAMED = {'README.txt': 'larp-README.txt', 'BUILD.txt': 'larp-BUILD.txt'}
+BUILT_AS = 'vodka.exe'
+SHADERS = 'shader-replace/'
+# VODKA's release files that the launcher does not use: its own launcher (the Launcher do Rafa starts
+# donnie-alpha.exe itself, with its own settings), the helpers that set up or start vodka.exe by name, and the
+# Linux scripts (the Launcher do Rafa is Windows only).
+LEFT_OUT_SUFFIXES = ('.cmd', '.bat', '.ps1', '.sh')
+LEFT_OUT = {'vodka.exe', 'vodka-launcher.exe'}
+LEFT_OUT_FOLDERS = ('linux/', 'scripts/')
+RENAMED = {'README.md': 'vodka-README.md', 'CHANGELOG.md': 'vodka-CHANGELOG.md'}
+# Kept at the top of the zip (licences, credits), not under bin/.
+TOP = ('LICENSE', 'licenses/', 'vodka-README.md', 'vodka-CHANGELOG.md')
 # The identity commits are made under (git am); the authors of each patch are kept.
 COMMITTER = {'GIT_COMMITTER_NAME': 'Donnie Alpha', 'GIT_COMMITTER_EMAIL': 'donnie-alpha@users.noreply.github.com'}
+# As VODKA's own release build (scripts/build-release.ps1): processors with AVX2 (x86-64-v3).
+RUSTFLAGS = '-C target-cpu=x86-64-v3'
 
 
 def version():
@@ -56,19 +67,19 @@ def verify(path, expected):
         raise ValueError(f'SHA-256 of {path} is {got}, not the pinned {expected}')
 
 
-def patches(gpu):
-    found = sorted((ROOT / 'patches' / gpu).glob('*.patch.txt'))
+def patches(series=SERIES):
+    found = sorted((ROOT / 'patches' / series).glob('*.patch.txt'))
     if not found:
-        raise ValueError(f'no patches for {gpu}')
+        raise ValueError(f'no patches for {series}')
     for n, path in enumerate(found, 1):
         if not path.name.startswith(f'{n:04d}-'):
-            raise ValueError(f'patch series for {gpu} is not numbered in order at {path.name}')
+            raise ValueError(f'patch series for {series} is not numbered in order at {path.name}')
     return found
 
 
 def run(*args, cwd=None, env=None):
     print('+', ' '.join(str(a) for a in args), flush=True)
-    # A missing repository answers with a login prompt: it fails at once instead (then the backup bundle).
+    # A missing repository answers with a login prompt: it fails at once instead (then the backup).
     env = {**(env or os.environ), 'GIT_TERMINAL_PROMPT': '0'}
     subprocess.run([str(a) for a in args], cwd=cwd, check=True, env=env)
 
@@ -95,47 +106,64 @@ def download(urls, destination, expected):
     raise RuntimeError('no source gave the pinned file:\n  ' + '\n  '.join(errors))
 
 
-def bundle_ref(pin):
-    """Where the backup bundle has the pinned commit: the pin's own ref (a release candidate is a tag that
-    no branch holds), else the release branch."""
-    return pin.get('ref') or f"refs/heads/{pin['branch']}"
-
-
-def prepare(gpu, workspace, dependencies):
-    """The pinned upstream commit, then the series; upstream first, else the launcher's backup bundle."""
-    pin = PINS[gpu]
-    source = workspace / f'larp-{gpu}'
-    if source.exists():
-        raise ValueError(f'the source folder already exists: {source} (use a fresh workspace)')
-    run('git', 'init', '-q', source)
-    run('git', 'config', 'core.autocrlf', 'false', cwd=source)
-    try:
-        run('git', 'fetch', '-q', '--depth', '1', PINS['repository'], pin['commit'], cwd=source)
-    except subprocess.CalledProcessError:
-        bundle = download([PINS['bundle']['url']], dependencies / 'larp-repositorio.bundle', PINS['bundle']['sha256'])
-        run('git', 'fetch', '-q', bundle, bundle_ref(pin), cwd=source)
-    run('git', 'checkout', '-q', '--detach', pin['commit'], cwd=source)
-    env = {**os.environ, **COMMITTER}
-    run('git', '-c', f"user.name={COMMITTER['GIT_COMMITTER_NAME']}", '-c', f"user.email={COMMITTER['GIT_COMMITTER_EMAIL']}",
-        'am', '-q', '--committer-date-is-author-date', *patches(gpu), cwd=source, env=env)
-    return source
-
-
-def full_members(archive):
-    """FULL entries under their path without the Larp/ wrapper; anything else in it is refused."""
+def safe_members(archive, wrapper=None):
+    """Entries under their path, without the `wrapper` folder when one is named; an absolute path, a `..`,
+    or (with a wrapper) anything outside it is refused."""
     out = []
     for entry in archive.infolist():
         if entry.is_dir():
             continue
         path = PurePosixPath(entry.filename)
-        if path.is_absolute() or '..' in path.parts or len(path.parts) < 2 or path.parts[0] != 'Larp':
-            raise ValueError(f'unexpected path in the FULL package: {entry.filename}')
-        out.append((entry, PurePosixPath(*path.parts[1:]).as_posix()))
+        if path.is_absolute() or '..' in path.parts or '\\' in entry.filename:
+            raise ValueError(f'unexpected path in {archive.filename}: {entry.filename}')
+        if wrapper is not None:
+            if len(path.parts) < 2 or path.parts[0] != wrapper:
+                raise ValueError(f'unexpected path in {archive.filename}: {entry.filename}')
+            path = PurePosixPath(*path.parts[1:])
+        out.append((entry, path.as_posix()))
     return out
 
 
-def seed_shaders(gpu, full, source):
-    """The FULL's compiled shaders into target/shader-replace, newer than their sources, so the build
+def from_backup(source, dependencies):
+    """The pinned tree from the launcher's source backup (a GitHub source zip of the tag), made the one commit of
+    a fresh repository, for when the upstream repository does not answer."""
+    pin = PINS['source_backup']
+    backup = download([pin['url']], dependencies / 'vodka-source.zip', pin['sha256'])
+    with zipfile.ZipFile(backup) as archive:
+        for entry, relative in safe_members(archive, pin['folder']):
+            target = source / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(entry))
+    run('git', 'add', '-A', cwd=source)
+    run('git', '-c', f"user.name={COMMITTER['GIT_COMMITTER_NAME']}", '-c', f"user.email={COMMITTER['GIT_COMMITTER_EMAIL']}",
+        'commit', '-q', '-m', f"VODKA {PINS['tag']} ({PINS['commit']}), from the launcher's source backup", cwd=source)
+
+
+def prepare(gpu, workspace, dependencies):
+    """The pinned upstream commit, then the series; upstream first, else the launcher's source backup."""
+    source = workspace / f'vodka-{gpu}'
+    if source.exists():
+        raise ValueError(f'the source folder already exists: {source} (use a fresh workspace)')
+    run('git', 'init', '-q', source)
+    run('git', 'config', 'core.autocrlf', 'false', cwd=source)
+    try:
+        run('git', 'fetch', '-q', '--depth', '1', PINS['repository'], PINS['commit'], cwd=source)
+        run('git', 'checkout', '-q', '--detach', PINS['commit'], cwd=source)
+    except subprocess.CalledProcessError:
+        from_backup(source, dependencies)
+    env = {**os.environ, **COMMITTER}
+    run('git', '-c', f"user.name={COMMITTER['GIT_COMMITTER_NAME']}", '-c', f"user.email={COMMITTER['GIT_COMMITTER_EMAIL']}",
+        'am', '-q', '--committer-date-is-author-date', *patches(), cwd=source, env=env)
+    return source
+
+
+def full_members(archive):
+    """The release package's entries (no wrapper folder in VODKA's)."""
+    return safe_members(archive)
+
+
+def seed_shaders(full, source):
+    """The package's compiled shaders into target/shader-replace, newer than their sources, so the build
     does not compile them again (the series leaves the shaders alone)."""
     out = source / 'target' / 'shader-replace'
     count = 0
@@ -146,15 +174,20 @@ def seed_shaders(gpu, full, source):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(archive.read(entry))
                 count += relative.endswith('.dxil')
-    if count != PINS[gpu]['full']['dxil']:
-        raise ValueError(f"{count} compiled shaders in the FULL package, not {PINS[gpu]['full']['dxil']}")
+    if count != PINS['full']['dxil']:
+        raise ValueError(f"{count} compiled shaders in the release package, not {PINS['full']['dxil']}")
     return count
 
 
+def build_id(gpu):
+    return f'donnie-alpha-{version()}-{gpu}'
+
+
 def build(gpu, source):
-    env = {**os.environ, 'LARP_BUILD': f'{version()}-{gpu}'}
+    env = {**os.environ, 'VODKA_BUILD_ID': build_id(gpu), 'RUSTFLAGS': RUSTFLAGS}
+    env.pop('CARGO_ENCODED_RUSTFLAGS', None)
     run('cargo', 'build', '--release', '--locked', '-p', 'larp', cwd=source, env=env)
-    exe = source / 'target' / 'release' / 'larp.exe'
+    exe = source / 'target' / 'release' / BUILT_AS
     if not exe.is_file():
         raise ValueError(f'the build left no {exe}')
     return exe
@@ -166,7 +199,14 @@ def tracked(source):
 
 
 def leaves_out(relative):
-    return relative in LEFT_OUT or relative.endswith(LEFT_OUT_SUFFIXES)
+    return relative in LEFT_OUT or relative.endswith(LEFT_OUT_SUFFIXES) or relative.startswith(LEFT_OUT_FOLDERS)
+
+
+def placed(relative):
+    """Where a kept file of the release package goes in the Donnie Alpha zip: licences at the top, the rest
+    under bin/, beside the executable, as VODKA has them beside vodka.exe."""
+    relative = RENAMED.get(relative, relative)
+    return relative if relative.startswith(TOP) else 'bin/' + relative
 
 
 README = """DONNIE ALPHA {version} ({gpu})
@@ -177,43 +217,28 @@ Abre pelo Launcher do Rafa: escolha o port Donnie Alpha e clique em JOGAR.
 Menu do jogo: F10.
 
 Nenhum arquivo do jogo vem aqui: e preciso a sua propria copia.
+Precisa de processador com AVX2 (como o VODKA).
 
-O que muda em relacao ao larp da base (cada item tem a sua chave):
-- Memoria de texturas automatica pelo tamanho da placa: 2300 MB nas de 6 GB e
-  2800 MB nas de 8 GB, no lugar de um terco da placa (do Clancy). E a mudanca da
-  1.1.0  (para voltar ao terco: DONNIE_ALPHA_STREAM_AUTO=third)
-- Fechar o jogo: fechar pelo Gerenciador de Tarefas ou pelo Alt+Tab encerra o
-  jogo de verdade, e o processo nunca fica aberto mais de 15 s (do Clancy)
-- Lacos de zeragem do jogo sem excecao em processador Intel (do Clancy; o VODKA
-  tem a mesma ideia). Desligado por padrao  (para ligar: DONNIE_ALPHA_ZERO_LOOPS=1)
-- Compilacao de shaders espera quando a memoria do Windows esta acabando (ideia
-  do VODKA). Desligado por padrao  (para ligar: DONNIE_ALPHA_COMPILE_GUARD=1)
-- Memoria em streaming: categorias pequenas mantem o orcamento, e o jogo pausado
-  pode passar de um orcamento baixo. Desligado por padrao desde a 1.0.1, como no larp
-  (para ligar: DONNIE_ALPHA_STREAM_SMALL=1, DONNIE_ALPHA_PAUSE_LOAN=1)
-- AMD: no maximo 8 compiladores de pipeline por padrao  (DONNIE_ALPHA_AMD_WORKERS=0)
-- Protecao em volta do compilador do driver  (LARP_COMPILER_GUARD=0)
-- Orcamento de posicionamento reservado de forma atomica
-- Mapas de tiles depois das copias  (LARP_TILES_AFTER_COPIES=0)
-- Para com o motivo quando faltam DLLs do proprio jogo  (DONNIE_ALPHA_ALLOW_MISSING=1)
-- Visual do Donnie no menu F10, na janela e no terminal
+A 2.0 troca a base do larp pelo VODKA, o port com mais FPS do painel do launcher, e
+traz por cima as correcoes de estabilidade do larp e do proprio Donnie Alpha. Cada
+mudanca, com a sua chave, esta em source/donnie-alpha/README.md.
 
-Codigo: GPL-3.0-or-later. O codigo-fonte completo desta versao esta em source/larp/
+Codigo: GPL-3.0. O codigo-fonte completo desta versao esta em source/vodka/
 (com LICENSE e Cargo.lock) e a forma de montar esta em source/donnie-alpha/.
-DONNIE-ALPHA.json registra os commits, os patches e o SHA-256 de cada peca.
-As DLLs de terceiros (D3D12, DLSS, FSR, runtime do Visual C++) vem do pacote do larp
+DONNIE-ALPHA.json registra o commit, os patches e o SHA-256 de cada peca.
+As DLLs de terceiros (D3D12, DLSS, Streamline, FSR, SDL3) vem do pacote do VODKA
 sem mudanca e seguem as licencas dos seus donos.
 """
 
 
 def package(gpu, full, source, exe, output):
-    verify(full, PINS[gpu]['full']['sha256'])
+    verify(full, PINS['full']['sha256'])
     ver = version()
     name = f'donnie-alpha-{ver}-windows-{gpu}.zip'
     destination = output / name
     files = tracked(source)
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
-    series = patches(gpu)
+    series = patches()
     kept, left_out = [], []
     output.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(destination, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as result:
@@ -222,30 +247,30 @@ def package(gpu, full, source, exe, output):
                 if leaves_out(relative):
                     left_out.append(relative)
                     continue
-                relative = RENAMED.get(relative, relative)
-                result.writestr(relative, upstream.read(entry))
-                kept.append(relative)
+                target = placed(relative)
+                result.writestr(target, upstream.read(entry))
+                kept.append(target)
         result.write(exe, 'bin/' + EXE)
-        result.writestr('LEIA-ME-DONNIE-ALPHA.txt', README.format(version=ver, gpu=gpu.upper(), base=PINS['base'].split(' (')[0] + ' (LarpCity)'))
+        result.writestr('LEIA-ME-DONNIE-ALPHA.txt', README.format(version=ver, gpu=gpu.upper(), base=PINS['base'].split(' (')[0]))
         for relative in files:
-            result.write(source / relative, 'source/larp/' + relative)
+            result.write(source / relative, 'source/vodka/' + relative)
         build_files = ['build.py', 'upstream.json', 'version.txt', 'README.md'] + [p.relative_to(ROOT).as_posix() for p in series]
         for relative in build_files:
             result.write(ROOT / relative, 'source/donnie-alpha/' + relative)
         provenance = {
             'name': 'Donnie Alpha', 'version': ver, 'gpu': gpu,
-            'base': PINS['base'], 'repository': PINS['repository'],
-            'branch': PINS[gpu]['branch'], 'base_commit': PINS[gpu]['commit'], 'built_commit': head,
+            'base': PINS['base'], 'repository': PINS['repository'], 'tag': PINS['tag'],
+            'base_commit': PINS['commit'], 'built_commit': head,
             'patches': {p.name: digest(p) for p in series},
-            'full_package': {'asset': PINS[gpu]['full']['asset'], 'sha256': PINS[gpu]['full']['sha256']},
-            'executable': {'path': 'bin/' + EXE, 'sha256': digest(exe), 'built_as': 'larp.exe'},
-            'build': f"LARP_BUILD={ver}-{gpu} cargo build --release --locked -p larp",
-            'shaders': 'the FULL package\'s bin/shader-replace, byte for byte (the series changes no shader)',
+            'full_package': {'asset': PINS['full']['asset'], 'sha256': PINS['full']['sha256']},
+            'executable': {'path': 'bin/' + EXE, 'sha256': digest(exe), 'built_as': BUILT_AS},
+            'build': f"VODKA_BUILD_ID={build_id(gpu)} RUSTFLAGS='{RUSTFLAGS}' cargo build --release --locked -p larp",
+            'shaders': "the release package's shader-replace, byte for byte (the series changes no shader)",
             'left_out_of_full': sorted(left_out),
             'release_tag': f'donniealpha-v{ver}',
         }
         result.writestr('DONNIE-ALPHA.json', json.dumps(provenance, indent=2) + '\n')
-    if not any(k.startswith(SHADERS) for k in kept):
+    if not any(k.startswith('bin/' + SHADERS) for k in kept):
         raise ValueError('the package has no replacement shaders')
     (output / (name + '.sha256')).write_text(f'{digest(destination)}  {name}\n', encoding='utf-8')
     return destination
@@ -270,10 +295,10 @@ def main(argv=None):
         if not outside(path, ROOT.parent):
             parser.error(f'{path}: build, download and output folders stay outside the Donnie repository')
         path.mkdir(parents=True, exist_ok=True)
-    pin = PINS[args.gpu]['full']
+    pin = PINS['full']
     full = download(pin['urls'], args.dependencies / pin['asset'], pin['sha256'])
     source = prepare(args.gpu, args.workspace, args.dependencies)
-    seed_shaders(args.gpu, full, source)
+    seed_shaders(full, source)
     exe = build(args.gpu, source)
     print(package(args.gpu, full, source, exe, args.output))
 

@@ -1,12 +1,12 @@
 # Donnie Alpha: compila os pacotes do Donnie Alpha (NVIDIA e AMD) e publica a release.
 #
-# O Donnie Alpha é a pasta alpha/ deste repositório: um commit do larp (LarpCity, GPL-3.0-or-later; hoje o v1.3.1-rc.4)
-# fixado por commit e por SHA-256 (alpha/upstream.json), com a série de patches de alpha/patches/<gpu>/ (correções que o painel do launcher
-# pediu, o melhor do Clancy e o visual do Donnie). O Donnie beta (raiz) e o Donnie AMD (amd/) não mudam.
+# O Donnie Alpha é a pasta alpha/ deste repositório: desde a 2.0.0, o VODKA v0.7.0 (skuza, GPL-3.0; um fork do larp, LarpCity)
+# fixado por commit e por SHA-256 (alpha/upstream.json), com a série de patches de alpha/patches/vodka/ (correções do larp e do
+# Clancy que o VODKA não tinha, as do Alpha e o visual do Donnie). Uma série só; os dois pacotes mudam só no nome. O Donnie beta (raiz) e o Donnie AMD (amd/) não mudam.
 #
 # Run workflow (Actions > "Donnie Alpha: versão") com a versão, que tem de ser a de alpha/version.txt. Sai a release
 # donniealpha-v<versão> (a tag NÃO começa com "donnie-": o launcher procura as do Donnie beta por esse começo) com:
-#   donnie-alpha-<versão>-windows-nvidia.zip   bin\donnie-alpha.exe e o que o FULL do larp traz (D3D12, DLSS, FSR,
+#   donnie-alpha-<versão>-windows-nvidia.zip   bin\donnie-alpha.exe e o que o pacote do VODKA traz (D3D12, DLSS, FSR,
 #   donnie-alpha-<versão>-windows-amd.zip      shader-replace), o código completo em source\, DONNIE-ALPHA.json
 #   SHA256SUMS.txt
 # Nenhum arquivo do jogo. Sem "publicar": só compila e deixa os pacotes nos artefatos (teste).
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       versao:
-        description: 'Versão (a de alpha/version.txt, ex.: 1.0.0)'
+        description: 'Versão (a de alpha/version.txt, ex.: 2.0.0)'
         required: true
       publicar:
         description: 'Publicar a release (o launcher passa a oferecer esta versão)'
@@ -85,7 +85,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      # O Rust da versão que o larp fixa (rust-toolchain.toml dele: 1.98.1).
+      # O Rust da versão que o VODKA fixa (rust-toolchain.toml dele: 1.98.1).
       - run: rustup toolchain install 1.98.1 --profile minimal --target x86_64-pc-windows-msvc
       - name: Compilar e montar o pacote
         shell: pwsh
@@ -105,15 +105,20 @@ jobs:
       # Os testes dos crates que a série muda e que rodam sem placa de vídeo.
       - name: Testes do Donnie Alpha
         shell: pwsh
-        working-directory: ${{ runner.temp }}/ws/larp-${{ matrix.gpu }}
+        working-directory: ${{ runner.temp }}/ws/vodka-${{ matrix.gpu }}
+        # As mesmas RUSTFLAGS do build.py: os testes reaproveitam o que a compilação já fez.
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo test --release --locked -p larp --bin larp -- donnie
-          if ($LASTEXITCODE) { throw 'testes do larp (trava do launcher)' }
-          cargo test --release --locked -p larp-gpu --lib -- pager placement_budget cardmem only_spare_workers
-          if ($LASTEXITCODE) { throw 'testes do larp-gpu (memória e fila de pipelines)' }
-          cargo test --release --locked -p larp-loader --lib -- zeroloops
-          if ($LASTEXITCODE) { throw 'testes do larp-loader (laços de zerar memória)' }
+          cargo test --release --locked -p larp --bin vodka -- donnie abort_tests
+          if ($LASTEXITCODE) { throw 'testes do executável (trava do launcher, abort após remoção da placa)' }
+          cargo test --release --locked -p larp-gpu --lib -- zeros_tests copy_bracket pieces pager ownedslab compiler_guard rt:: draw:: overlay cardmem
+          if ($LASTEXITCODE) { throw 'testes do larp-gpu (zeros, cópias, memória, guarda do compilador AMD)' }
+          cargo test --release --locked -p larp-shader --lib -- scope
+          if ($LASTEXITCODE) { throw 'testes do larp-shader (flags do tradutor depois de um panic)' }
+          cargo test --release --locked -p larp-loader --lib -- crash
+          if ($LASTEXITCODE) { throw 'testes do larp-loader (relatório de queda)' }
 
   publicar:
     needs: build
@@ -139,4 +144,4 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           gh release create "donniealpha-v$VERSAO" donnie-alpha-*.zip SHA256SUMS.txt -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_REF_NAME" --title "Donnie Alpha $VERSAO" \
-            --notes "Donnie Alpha $VERSAO para o Launcher do Rafa, na base do larp (LarpCity; o commit exato está em DONNIE-ALPHA.json). Abra pelo launcher (port Donnie Alpha, NVIDIA ou AMD). Nenhum arquivo do jogo. Código-fonte completo (GPL-3.0) dentro de cada zip, em source/. O que muda: alpha/README.md."
+            --notes "Donnie Alpha $VERSAO para o Launcher do Rafa, na base do VODKA (skuza; um fork do larp, LarpCity; o commit exato está em DONNIE-ALPHA.json). Abra pelo launcher (port Donnie Alpha, NVIDIA ou AMD). Nenhum arquivo do jogo. Código-fonte completo (GPL-3.0) dentro de cada zip, em source/. O que muda: alpha/README.md."

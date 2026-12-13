@@ -1,0 +1,250 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 06:22:42 +0000
+Subject: [PATCH 13/13] Donnie Alpha: Donnie's look in the F10 menu, window and
+ CLI; opens from the Launcher do Rafa
+
+Donnie Alpha 2.0, on the base of VODKA v0.7.0 (skuza, GPL-3.0, itself a fork of larp):
+- F10 menu: a "donnie" colour theme (night-plum panel, pink for what is chosen, orange for what waits,
+  teal for what holds), the default; LARP_OVERLAY_THEME still picks another. The title bar reads
+  "DONNIE ALPHA" before "Settings".
+- Window name, window caption meter, start log line and CLI name say Donnie Alpha (the window class stays larp's).
+- donnie.rs: starting the game needs LAUNCHERDORAFA_DONNIE=1 (or DONNIE_DEV=1), as for Donnie; the
+  tools (inspect, translate, zip-logs...) run without it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K3CRppLKxdcyNwzTsQLUJP
+---
+ apps/larp/src/donnie.rs              | 92 ++++++++++++++++++++++++++++
+ apps/larp/src/main.rs                | 12 +++-
+ crates/larp-gpu/src/host.rs          |  5 +-
+ crates/larp-gpu/src/overlay.rs       | 21 ++++++-
+ crates/larp-hle/src/settings/menu.rs |  2 +-
+ 5 files changed, 125 insertions(+), 7 deletions(-)
+ create mode 100644 apps/larp/src/donnie.rs
+
+diff --git a/apps/larp/src/donnie.rs b/apps/larp/src/donnie.rs
+new file mode 100644
+index 0000000..7599a77
+--- /dev/null
++++ b/apps/larp/src/donnie.rs
+@@ -0,0 +1,92 @@
++//! Donnie Alpha: the Launcher do Rafa's port. Since 2.0 its base is VODKA (skuza, github.com/skuza-oss/vodka,
++//! GPL-3.0), itself a fork of larp (LarpCity, github.com/larpcity/larp, GPL-3.0).
++//!
++//! **Opens from the Launcher do Rafa.** The launcher sets `LAUNCHERDORAFA_DONNIE=1` when it starts the game,
++//! as for the Donnie port, and is the one that downloads, sets up and follows each run. Started any other way
++//! (a double click on the .exe), Donnie Alpha says so and closes; `DONNIE_DEV=1` lets it start for whoever
++//! develops it. The code stays GPL-3.0: this is a choice of distribution, not a lock. Only the commands that
++//! start the game need it (`run`, or nothing after the name); the tools (`inspect`, `translate`, `zip-logs`...)
++//! run without it.
++
++use std::ffi::OsStr;
++
++/// The variable the Launcher do Rafa sets when it starts the game.
++pub const LAUNCHER_VAR: &str = "LAUNCHERDORAFA_DONNIE";
++/// The one that lets it start without the launcher (development, tests).
++pub const DEV_VAR: &str = "DONNIE_DEV";
++
++/// Whether it may start: from the launcher (`LAUNCHERDORAFA_DONNIE=1`) or in development (`DONNIE_DEV=1`).
++pub fn allowed(launcher: Option<&OsStr>, dev: Option<&OsStr>) -> bool {
++    let on = |v: Option<&OsStr>| v.is_some_and(|v| v == "1");
++    on(launcher) || on(dev)
++}
++
++/// Whether the command starts the game (and so needs the launcher): `run`, or the double click (nothing after
++/// the name). The global `--lang` before the command is passed over.
++pub fn gated<'a>(mut args: impl Iterator<Item = &'a str>) -> bool {
++    loop {
++        match args.next() {
++            None => return true,
++            Some("--lang") => {
++                args.next();
++            }
++            Some(a) if a.starts_with("--lang=") => {}
++            Some(a) => return a.eq_ignore_ascii_case("run"),
++        }
++    }
++}
++
++/// What someone who opened it without the launcher is told.
++pub const ONLY_FROM_LAUNCHER: &str = "O Donnie Alpha abre pelo Launcher do Rafa.\n\n\
++Abra o Launcher do Rafa, escolha o port Donnie Alpha e clique em JOGAR: ele baixa, configura e \
++acompanha tudo para o seu PC.\n\n\
++Donnie Alpha opens from the Launcher do Rafa: open it, pick Donnie Alpha and press PLAY.";
++
++/// Checks the launcher's variable; without it, says so (in a window, and on the terminal) and returns false.
++pub fn check() -> bool {
++    if allowed(std::env::var_os(LAUNCHER_VAR).as_deref(), std::env::var_os(DEV_VAR).as_deref()) {
++        return true;
++    }
++    eprintln!("{ONLY_FROM_LAUNCHER}");
++    #[cfg(windows)]
++    message("Donnie Alpha", ONLY_FROM_LAUNCHER);
++    false
++}
++
++#[cfg(windows)]
++fn message(title: &str, text: &str) {
++    #[link(name = "user32")]
++    unsafe extern "system" {
++        fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
++    }
++    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
++    let (text, title) = (wide(text), wide(title));
++    // SAFETY: two NUL-terminated wide strings that outlive the call; no owner window. MB_ICONINFORMATION.
++    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x40) };
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_starting_the_game_needs_the_launcher() {
++        assert!(gated([].into_iter()));
++        assert!(gated(["run", "game.exe"].into_iter()));
++        assert!(gated(["--lang", "pt-BR", "Run"].into_iter()));
++        assert!(gated(["--lang=en", "run"].into_iter()));
++        assert!(!gated(["zip-logs"].into_iter()));
++        assert!(!gated(["translate", "x"].into_iter()));
++        assert!(!gated(["--help"].into_iter()));
++        assert!(!gated(["--version"].into_iter()));
++    }
++
++    #[test]
++    fn opens_only_from_the_launcher_or_in_development() {
++        let one = Some(OsStr::new("1"));
++        assert!(allowed(one, None));
++        assert!(allowed(None, one));
++        assert!(!allowed(None, None));
++        assert!(!allowed(Some(OsStr::new("0")), Some(OsStr::new(""))));
++    }
++}
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+index cc6bf46..b8779fb 100644
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -27,6 +27,7 @@ macro_rules! eprintln {
+ mod agility;
+ mod census;
+ mod copyback;
++mod donnie;
+ mod first_person_fov;
+ mod heap_events;
+ mod hooks;
+@@ -98,9 +99,9 @@ static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+ 
+ #[derive(Parser)]
+ #[command(
+-    name = "vodka",
++    name = "donnie-alpha",
+     version,
+-    about = "VODKA — Run an Xbox Series title natively on Windows"
++    about = "Donnie Alpha (Launcher do Rafa): run an Xbox Series title natively on Windows. Base: VODKA, a fork of larp (GPL-3.0)"
+ )]
+ struct Cli {
+     #[command(subcommand)]
+@@ -238,6 +239,11 @@ enum Console {
+ }
+ 
+ fn main() -> Result<()> {
++    // Donnie Alpha: the game starts from the Launcher do Rafa (`donnie`); the tools run without it.
++    let args: Vec<String> = std::env::args().skip(1).collect();
++    if donnie::gated(args.iter().map(String::as_str)) && !donnie::check() {
++        std::process::exit(2);
++    }
+     #[cfg(windows)]
+     tune_allocator();
+     larp_core::logging::init();
+@@ -258,7 +264,7 @@ fn main() -> Result<()> {
+     ))]
+     std::hint::black_box("VODKA-CPU:x86-64-v3;");
+     // Logs the whole marker so link-time optimisation cannot drop its text.
+-    tracing::info!(build = std::hint::black_box(BUILD_ID), "vodka build");
++    tracing::info!(build = std::hint::black_box(BUILD_ID), "Donnie Alpha (Launcher do Rafa), on the base of VODKA (github.com/skuza-oss/vodka): vodka build");
+     larp_tracy::thread_name("larp-main");
+     larp_tracy::wait_for_profiler();
+     let cli = Cli::parse();
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index b9f2154..0e2d5e0 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -15372,7 +15372,7 @@ impl Meter {
+             self.caption = Some(buffer);
+         }
+         let Some(caption) = &self.caption else { return };
+-        let text = format!(" | larp {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
++        let text = format!(" | Donnie Alpha {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+         text.push(0);
+         // Setting the text waits for the window's thread (a title thread,
+@@ -17414,7 +17414,8 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
+         CreateWindowExW(
+             WINDOW_EX_STYLE(0),
+             CLASS,
+-            w!("larp"),
++            // Donnie Alpha: the window's name (its class stays larp's).
++            w!("Donnie Alpha"),
+             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+             CW_USEDEFAULT,
+             CW_USEDEFAULT,
+diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
+index 9e8df02..8bafdcb 100644
+--- a/crates/larp-gpu/src/overlay.rs
++++ b/crates/larp-gpu/src/overlay.rs
+@@ -284,6 +284,24 @@ impl OverlayPalette {
+         danger: [0xf8, 0x71, 0x71],
+     };
+ 
++    /// Donnie Alpha's look (the Launcher do Rafa's colours): a night-plum panel, pink for what is chosen,
++    /// orange for what waits, teal for what holds. The default here; `LARP_OVERLAY_THEME` still picks another.
++    const DONNIE: Self = Self {
++        bg: [0x0e, 0x0b, 0x2a],
++        bg_elevated: [0x1a, 0x10, 0x26],
++        surface: [0x22, 0x12, 0x34],
++        surface_hover: [0x2a, 0x1a, 0x3c],
++        border: [0x3a, 0x1e, 0x5c],
++        border_strong: [0x55, 0x33, 0x7a],
++        fg: [0xf7, 0xf3, 0xe8],
++        fg_muted: [0xd6, 0xc8, 0xe4],
++        fg_subtle: [0x9a, 0x86, 0xb0],
++        accent: [0xff, 0x2f, 0x93],
++        ok: [0x24, 0xd6, 0xc5],
++        warn: [0xff, 0x8a, 0x2a],
++        danger: [0xf8, 0x71, 0x71],
++    };
++
+     const OBSIDIAN: Self = Self {
+         bg: [0x0c, 0x0c, 0x0c],
+         bg_elevated: [0x12, 0x12, 0x12],
+@@ -366,6 +384,7 @@ impl OverlayPalette {
+ 
+     fn from_preset(name: &str) -> Option<Self> {
+         match name.trim().to_ascii_lowercase().as_str() {
++            "donnie" => Some(Self::DONNIE),
+             "ember" => Some(Self::EMBER),
+             "obsidian" => Some(Self::OBSIDIAN),
+             "paper" => Some(Self::PAPER),
+@@ -426,7 +445,7 @@ fn palette() -> &'static OverlayPalette {
+             .ok()
+             .filter(|s| !s.trim().is_empty())
+             .map(|s| OverlayPalette::parse(&s))
+-            .unwrap_or(OverlayPalette::EMBER)
++            .unwrap_or(OverlayPalette::DONNIE)
+     })
+ }
+ 
+diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
+index 552624d..cc7d06f 100644
+--- a/crates/larp-hle/src/settings/menu.rs
++++ b/crates/larp-hle/src/settings/menu.rs
+@@ -680,7 +680,7 @@ fn when_text(when: When) -> (&'static str, Tone) {
+ }
+ 
+ fn title_bar(page: usize) -> Row {
+-    let mut title = vec![span(1, "Settings", Tone::Heading)];
++    let mut title = vec![span(1, "Donnie Alpha", Tone::Value), span(14, "Settings", Tone::Heading)];
+     let mut column = 42;
+     for (i, name) in ["Picture", "Untested", "Controls"].iter().enumerate() {
+         let tone = if i == page { Tone::Value } else { Tone::Dim };

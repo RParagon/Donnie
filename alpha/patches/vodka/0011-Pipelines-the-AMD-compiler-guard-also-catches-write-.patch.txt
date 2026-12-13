@@ -1,0 +1,269 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Donnie Alpha <donnie-alpha@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 06:23:56 +0000
+Subject: [PATCH 11/13] Pipelines: the AMD compiler guard also catches write
+ faults in amdxc64
+
+VODKA v0.7.0 already has the SEH guard around the host's
+Create*PipelineState (LARP_COMPILER_GUARD, from iceboerg00's fdfe2bd via
+vodka-rdna bbd26617), on by default on native AMD, and already caps the
+pipeline workers at 8 on AMD in both the steady and the held count
+(worker_limits), so Donnie Alpha's 0002 needs nothing. But VODKA's
+filter took only a near-null read in amdxc64.dll (the RX 9070 XT's
++0x861b9f, read 0x8). RX 6600 and RX 7600 players still ended in the
+driver's compiler at amdxc64.dll+0xd5aab0 and +0xe8f875 writing
+0x2000000c (133 reports in the Launcher do Rafa panel, mostly VODKA
+before 0.7.0): a write, at an address far from null, which the filter
+passed on to Windows.
+
+With this, any read or write access violation of an instruction in
+amdxc64.dll's image during the guarded call is caught: the pipeline is
+refused (E_FAIL, as for the near-null read) and the run goes on. That is
+what Donnie Alpha's guard on larp did (its 0003, which caught every
+access violation, in-page error and C++ exception); here it stays
+narrower: execution faults, noncontinuable exceptions and faults outside
+the compiler's image are still left to Windows. The log line now says
+access=read|write and the address.
+
+(ported from Donnie Alpha 0003 on larp v1.3.1-rc.4, after iceboerg00
+fdfe2bd and larp-amd #584) onto VODKA v0.7.0.
+
+Switch: DONNIE_ALPHA_COMPILER_GUARD_WIDE=0 goes back to VODKA's
+near-null reads only (read once; on by default, a crash made a refused
+pipeline). LARP_COMPILER_GUARD=0 still turns the whole guard off.
+Checked: cargo xwin check --workspace --all-targets for
+x86_64-pc-windows-msvc (seh_guard.c compiled by the build script), no
+errors, no warnings; the filter's synthetic-record test extended for
+the wide mode (Windows only, not run here).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/larp-gpu/d3d12ma/seh_guard.c           | 32 +++++++---
+ .../larp-gpu/src/pipeline/compiler_guard.rs   | 64 +++++++++++++++++--
+ 2 files changed, 80 insertions(+), 16 deletions(-)
+
+diff --git a/crates/larp-gpu/d3d12ma/seh_guard.c b/crates/larp-gpu/d3d12ma/seh_guard.c
+index 4c9bdea..e65dd25 100644
+--- a/crates/larp-gpu/d3d12ma/seh_guard.c
++++ b/crates/larp-gpu/d3d12ma/seh_guard.c
+@@ -10,16 +10,27 @@ typedef struct LarpCompilerFault {
+     uintptr_t instruction;
+     uintptr_t module_base;
+     uintptr_t read_address;
++    // The access: 0 a read, 1 a write (EXCEPTION_RECORD's first parameter).
++    uintptr_t access;
+ } LarpCompilerFault;
+ 
+-// Also exercised with synthetic records by Rust tests. Only the known
+-// amdxc64 near-null read (e.g. 0x8) qualifies. Leave writes, execution,
+-// noncontinuable exceptions and faults in application code to Windows.
+-int larp_compiler_filter(const EXCEPTION_RECORD *record, HMODULE compiler, LarpCompilerFault *fault) {
++// Also exercised with synthetic records by Rust tests. The known amdxc64
++// near-null read (e.g. 0x8) always qualifies. With `wide` (Donnie Alpha,
++// on unless DONNIE_ALPHA_COMPILER_GUARD_WIDE=0) so does any read or write
++// fault of an instruction in amdxc64: RX 6600 and RX 7600 players ended at
++// amdxc64.dll+0xd5aab0 and +0xe8f875 writing 0x2000000c (133 reports in
++// the Launcher do Rafa panel), which the near-null test let through.
++// Leave execution faults, noncontinuable exceptions and faults in
++// application code to Windows.
++int larp_compiler_filter(const EXCEPTION_RECORD *record, HMODULE compiler, int wide, LarpCompilerFault *fault) {
+     MEMORY_BASIC_INFORMATION region;
+     if (!compiler || !record || record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION ||
+-        record->ExceptionFlags != 0 || record->NumberParameters < 2 ||
+-        record->ExceptionInformation[0] != 0 || record->ExceptionInformation[1] >= 0x10000 ||
++        record->ExceptionFlags != 0 || record->NumberParameters < 2)
++        return EXCEPTION_CONTINUE_SEARCH;
++    ULONG_PTR access = record->ExceptionInformation[0];
++    int near_null_read = access == 0 && record->ExceptionInformation[1] < 0x10000;
++    int read_or_write = access == 0 || access == 1;
++    if (!(near_null_read || (wide && read_or_write)) ||
+         !VirtualQuery(record->ExceptionAddress, &region, sizeof(region)) ||
+         region.Type != MEM_IMAGE || region.AllocationBase != (void *)compiler) {
+         return EXCEPTION_CONTINUE_SEARCH;
+@@ -27,25 +38,26 @@ int larp_compiler_filter(const EXCEPTION_RECORD *record, HMODULE compiler, LarpC
+     fault->instruction = (uintptr_t)record->ExceptionAddress;
+     fault->module_base = (uintptr_t)compiler;
+     fault->read_address = record->ExceptionInformation[1];
++    fault->access = access;
+     return EXCEPTION_EXECUTE_HANDLER;
+ }
+ 
+ // Resolve the DLL only on a fault. The driver may load it lazily inside
+ // the first creation. Do not load a DLL or change its reference count.
+-static int filter(EXCEPTION_POINTERS *ep, LarpCompilerFault *fault) {
++static int filter(EXCEPTION_POINTERS *ep, int wide, LarpCompilerFault *fault) {
+     if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
+         return EXCEPTION_CONTINUE_SEARCH;
+-    return larp_compiler_filter(ep->ExceptionRecord, GetModuleHandleW(L"amdxc64.dll"), fault);
++    return larp_compiler_filter(ep->ExceptionRecord, GetModuleHandleW(L"amdxc64.dll"), wide, fault);
+ }
+ 
+ // Only the COM call is protected. Descriptors, cache and error handling
+ // stay in the caller. A fault may leave a partially initialized output.
+ #define GUARDED_CREATE(name, device_type, desc_type, method)                     \
+     HRESULT name(device_type *device, const desc_type *desc, REFIID iid,        \
+-                 void **out, LarpCompilerFault *fault) {                        \
++                 void **out, int wide, LarpCompilerFault *fault) {              \
+         __try {                                                                \
+             return method(device, desc, iid, out);                             \
+-        } __except (filter(GetExceptionInformation(), fault)) {               \
++        } __except (filter(GetExceptionInformation(), wide, fault)) {         \
+             *out = NULL;                                                       \
+             return E_FAIL;                                                     \
+         }                                                                      \
+diff --git a/crates/larp-gpu/src/pipeline/compiler_guard.rs b/crates/larp-gpu/src/pipeline/compiler_guard.rs
+index 150afd4..e68567e 100644
+--- a/crates/larp-gpu/src/pipeline/compiler_guard.rs
++++ b/crates/larp-gpu/src/pipeline/compiler_guard.rs
+@@ -1,5 +1,17 @@
+ //! Narrow port of iceboerg00/larp-amd fdfe2bd (GPL-3.0) via
+ //! VGLALALA/vodka-rdna bbd26617 (v1.2.3). Only the D3D12 call is in SEH.
++//!
++//! Donnie Alpha widens what is caught ([`native::wide`]): VODKA v0.7.0 took
++//! only a near-null read in `amdxc64.dll`, the RX 9070 XT's `+0x861b9f`
++//! (read 0x8). RX 6600 and RX 7600 players still ended in the driver's
++//! compiler, at `amdxc64.dll+0xd5aab0` and `+0xe8f875`, writing `0x2000000c`
++//! (133 reports in the Launcher do Rafa panel, most from VODKA before
++//! 0.7.0, which none of the guard's tests would have taken). Any read or
++//! write fault of an instruction in `amdxc64.dll` during the call is now
++//! caught, as Donnie Alpha's guard on larp (its 0003, from iceboerg00's
++//! fdfe2bd, which caught every access violation) did: the pipeline is
++//! refused and the run goes on, where it ended before. Execution faults and
++//! faults outside the compiler's image are still left to Windows.
+ 
+ use larp_shader::emit::host::{PipelineDesc, create_pipeline};
+ use windows::Win32::Graphics::Direct3D12::ID3D12PipelineState;
+@@ -46,6 +58,16 @@ mod native {
+             })
+     }
+ 
++    /// Whether any read or write fault in the compiler is caught, not only
++    /// the near-null read (module comment): on unless
++    /// `DONNIE_ALPHA_COMPILER_GUARD_WIDE=0`. Read once.
++    pub(super) fn wide() -> bool {
++        static WIDE: OnceLock<bool> = OnceLock::new();
++        *WIDE.get_or_init(|| {
++            std::env::var("DONNIE_ALPHA_COMPILER_GUARD_WIDE").map_or(true, |v| v.trim() != "0")
++        })
++    }
++
+     pub(super) fn enabled() -> bool {
+         // Check the hardware selected by the host, never the console's
+         // synthetic adapter. Even an explicit "on" cannot opt other GPUs in.
+@@ -66,6 +88,8 @@ mod native {
+         instruction: usize,
+         module_base: usize,
+         read_address: usize,
++        /// 0 a read, 1 a write.
++        access: usize,
+     }
+ 
+     unsafe extern "C" {
+@@ -74,6 +98,7 @@ mod native {
+             desc: *const D3D12_COMPUTE_PIPELINE_STATE_DESC,
+             iid: *const GUID,
+             out: *mut *mut c_void,
++            wide: i32,
+             fault: *mut Fault,
+         ) -> HRESULT;
+         fn larp_guard_graphics(
+@@ -81,6 +106,7 @@ mod native {
+             desc: *const D3D12_GRAPHICS_PIPELINE_STATE_DESC,
+             iid: *const GUID,
+             out: *mut *mut c_void,
++            wide: i32,
+             fault: *mut Fault,
+         ) -> HRESULT;
+         fn larp_guard_stream(
+@@ -88,6 +114,7 @@ mod native {
+             desc: *const D3D12_PIPELINE_STATE_STREAM_DESC,
+             iid: *const GUID,
+             out: *mut *mut c_void,
++            wide: i32,
+             fault: *mut Fault,
+         ) -> HRESULT;
+     }
+@@ -100,18 +127,19 @@ mod native {
+         let mut fault = Fault::default();
+         let mut out = std::ptr::null_mut();
+         let iid = &ID3D12PipelineState::IID;
++        let wide = i32::from(wide());
+         // SAFETY: each arm pairs the descriptor with its required COM
+         // interface. The C shim makes one synchronous call, never into Rust.
+         let hr = unsafe {
+             match desc {
+                 PipelineDesc::Compute(device, d) => {
+-                    larp_guard_compute(device.as_raw(), d, iid, &mut out, &mut fault)
++                    larp_guard_compute(device.as_raw(), d, iid, &mut out, wide, &mut fault)
+                 }
+                 PipelineDesc::Graphics(device, d) => {
+-                    larp_guard_graphics(device.as_raw(), d, iid, &mut out, &mut fault)
++                    larp_guard_graphics(device.as_raw(), d, iid, &mut out, wide, &mut fault)
+                 }
+                 PipelineDesc::Stream(device, d) => {
+-                    larp_guard_stream(device.as_raw(), d, iid, &mut out, &mut fault)
++                    larp_guard_stream(device.as_raw(), d, iid, &mut out, wide, &mut fault)
+                 }
+             }
+         };
+@@ -121,7 +149,8 @@ mod native {
+                 blob = name,
+                 shaders = %crate::pipeline::blobs::label_now(),
+                 at = %format_args!("amdxc64.dll+{:#x}", fault.instruction - fault.module_base),
+-                read = %format_args!("{:#x}", fault.read_address),
++                access = if fault.access == 1 { "write" } else { "read" },
++                address = %format_args!("{:#x}", fault.read_address),
+                 "host pipeline: driver shader compiler fault caught by LARP_COMPILER_GUARD (0xc0000005)"
+             );
+         }
+@@ -173,6 +202,7 @@ mod native {
+                 fn larp_compiler_filter(
+                     record: *const EXCEPTION_RECORD,
+                     compiler: HMODULE,
++                    wide: i32,
+                     fault: *mut Fault,
+                 ) -> i32;
+             }
+@@ -180,11 +210,12 @@ mod native {
+             // driver, D3D12 device or invalid pointer dereference is needed.
+             let image = unsafe { GetModuleHandleW(std::ptr::null()) };
+             assert!(!image.is_null());
+-            let accepts = |r: &EXCEPTION_RECORD, module| {
++            let accepts_as = |r: &EXCEPTION_RECORD, module, wide: bool| {
+                 let mut fault = Fault::default();
+                 // SAFETY: the filter inspects a live synthetic record only.
+-                unsafe { larp_compiler_filter(r, module, &mut fault) == 1 }
++                unsafe { larp_compiler_filter(r, module, i32::from(wide), &mut fault) == 1 }
+             };
++            let accepts = |r: &EXCEPTION_RECORD, module| accepts_as(r, module, false);
+             // SAFETY: the record contains only integral fields and pointers.
+             let mut r: EXCEPTION_RECORD = unsafe { std::mem::zeroed() };
+             r.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
+@@ -212,6 +243,27 @@ mod native {
+             r.NumberParameters = 2;
+             r.ExceptionCode = 0xe06d7363u32 as i32; // MSVC C++ exception
+             assert!(!accepts(&r, image));
++            assert!(!accepts_as(&r, image, true));
++
++            // Wide (Donnie Alpha): any read or write in the compiler's
++            // image, as the RX 6600's write of 0x2000000c; still never an
++            // execution fault, a noncontinuable one, or one elsewhere.
++            r.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
++            for (op, address) in [(0, 8), (0, 0x2000_000c), (1, 8), (1, 0x2000_000c)] {
++                r.ExceptionInformation[0] = op;
++                r.ExceptionInformation[1] = address;
++                assert!(accepts_as(&r, image, true), "{op} {address:#x}");
++                assert!(!accepts_as(&r, other, true), "{op} {address:#x}");
++                assert!(!accepts_as(&r, std::ptr::null_mut(), true), "{op} {address:#x}");
++            }
++            r.ExceptionInformation[0] = 8;
++            assert!(!accepts_as(&r, image, true));
++            r.ExceptionInformation[0] = 1;
++            r.ExceptionFlags = 1;
++            assert!(!accepts_as(&r, image, true));
++            r.ExceptionFlags = 0;
++            r.NumberParameters = 1;
++            assert!(!accepts_as(&r, image, true));
+         }
+     }
+ }

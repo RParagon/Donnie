@@ -1,0 +1,413 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mihalij <59249226+mihalij@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 06:25:51 +0000
+Subject: [PATCH 01/13] fix(gpu): recover pipeline workers from Rust panics
+ (#1586)
+
+VODKA v0.7.0 already catches a panic around making a pipeline
+(Pending::make_with), so a translator panic no longer kills the worker.
+Two halves of larp's fix were still missing:
+
+* The translator's modes are thread-local cells (quad mask, local
+  waves, lane pairs, measured descriptors, live quads, the stall guard,
+  gone, loops open, the mesh-exact mode, ...) set around a lowering and
+  put back by the line after the call, which a panic skips. The worker
+  then took its next job with the mode the panicked shader left on, and
+  every later shader on that thread was lowered wrong without a word.
+  larp-shader gets scope::with_cell, which puts the old value back from
+  a guard's Drop, and every swap-and-restore site uses it (VODKA's own
+  LOOPS_OPEN and meshexact FORCE included; KILLS_GO_ON and FORCED_WAVE32
+  already had a guard).
+
+* A shader's translation slots are OnceLocks; a panic inside left them
+  empty, so every later pipeline using that program translated it again
+  and panicked again, and a caller outside a worker had no catch at all.
+  pipeline.rs catches the panic per translation (catch_translation) and
+  keeps it as a shader that does not translate, said once.
+
+Note: larp-shader's sources are part of the translation fingerprint, so
+this, like any larp-shader change, invalidates kept translations once.
+
+(ported from larp cf0996a2, #1586) onto VODKA v0.7.0. No switch: a pure
+crash-path fix, normal runs are unchanged.
+
+Checked: cargo xwin check --workspace --all-targets for
+x86_64-pc-windows-msvc, no errors or warnings. Tests added
+(scope.rs, pipeline.rs) as in larp; not run here (Windows only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/larp-gpu/src/pipeline.rs          | 55 +++++++++++++++++--
+ crates/larp-shader/src/emit/lower.rs     | 40 +++-----------
+ crates/larp-shader/src/emit/meshexact.rs |  5 +-
+ crates/larp-shader/src/ir.rs             | 24 ++++-----
+ crates/larp-shader/src/lib.rs            |  2 +
+ crates/larp-shader/src/scope.rs          | 69 ++++++++++++++++++++++++
+ crates/larp-shader/src/structure.rs      |  5 +-
+ 7 files changed, 144 insertions(+), 56 deletions(-)
+ create mode 100644 crates/larp-shader/src/scope.rs
+
+diff --git a/crates/larp-gpu/src/pipeline.rs b/crates/larp-gpu/src/pipeline.rs
+index 7cd6755..4f05fa0 100644
+--- a/crates/larp-gpu/src/pipeline.rs
++++ b/crates/larp-gpu/src/pipeline.rs
+@@ -300,7 +300,9 @@ impl Shader {
+             || {
+                 let spill_cell = (self.stage == "compute").then_some(&self.builder_spilled);
+                 let zone = larp_tracy::zone!("shader translation", "{} {}", self.stage, self.hash);
+-                let mut done = translate(&self.container, false, spill_cell);
++                let mut done = catch_translation(self.stage, &self.hash, false, || {
++                    translate(&self.container, false, spill_cell)
++                });
+                 drop(zone);
+                 // A program that does not translate, with a replacement whose interface is made
+                 // from the console layout (`shader_replace::without_translation`).
+@@ -449,7 +451,9 @@ impl Shader {
+             }
+             let spill_cell = (self.stage == "compute").then_some(&self.builder_spilled);
+             let zone = larp_tracy::zone!("shader translation (unreplaced fallback)", "{} {}", self.stage, self.hash);
+-            let done = translate(&self.container, false, spill_cell);
++            let done = catch_translation(self.stage, &self.hash, false, || {
++                translate(&self.container, false, spill_cell)
++            });
+             drop(zone);
+             match done {
+                 Ok(mut t) => { t.store_dxil(); Some(t) },
+@@ -498,7 +502,9 @@ impl Shader {
+                     return None;
+                 }
+                 let zone = larp_tracy::zone!("shader translation (quad mask variant)", "{}", self.hash);
+-                let done = translate(&self.container, true, None);
++                let done = catch_translation(self.stage, &self.hash, true, || {
++                    translate(&self.container, true, None)
++                });
+                 drop(zone);
+                 match done {
+                     Ok(mut t) => { t.store_dxil();
+@@ -649,6 +655,28 @@ fn untranslated(
+     Some(native_half(host, programs))
+ }
+ 
++/// `translate`'s answer, with a panic in the translator taken as a shader that does not
++/// translate. Every translation slot is a `OnceLock` filled from inside the pipeline
++/// worker's own catch ([`make::Pending`]'s `make_with`): a panic there left the slot empty,
++/// so each later pipeline using the same program translated it again and panicked again,
++/// and a caller outside a worker had no catch at all. Caught here, the slot keeps `None`
++/// (or the replacement made without a translation) and the panic is said once
++/// (larp main cf0996a2, #1586).
++fn catch_translation<T>(
++    stage: &str,
++    hash: &str,
++    quad_masked: bool,
++    translate: impl FnOnce() -> Result<T, String>,
++) -> Result<T, String> {
++    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(translate)) {
++        Ok(result) => result,
++        Err(_) => {
++            tracing::error!(stage, hash, quad_masked, "shader: translation panicked");
++            Err("shader translation panicked".to_owned())
++        }
++    }
++}
++
+ /// The translation of `container`, or with `quad_masked` its quad mask variant
+ /// (`larp_shader::emit::translate_quad_masked`).
+ fn translate(
+@@ -1483,3 +1511,24 @@ mod shed_tests {
+         rebalance(u.translated().unwrap());
+     }
+ }
++
++#[cfg(test)]
++#[test]
++fn a_translation_panic_is_cached_as_a_failed_shader_once() {
++    let cell = OnceLock::new();
++    let attempts = std::sync::atomic::AtomicUsize::new(0);
++    let first = timed(&cell, || {
++        catch_translation::<Translated>("pixel", "panic-test", false, || {
++            attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            panic!("simulated shader translation panic");
++        })
++        .ok()
++    });
++    assert!(first.is_none());
++    let second = timed(&cell, || {
++        attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        None
++    });
++    assert!(second.is_none());
++    assert_eq!(attempts.load(std::sync::atomic::Ordering::Relaxed), 1);
++}
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index a5bfaed..2ab849b 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -2988,10 +2988,7 @@ thread_local! {
+ /// no wave operation and no exchange between the two host waves for those. Exact; asked for
+ /// per program (`super::by_hash`), so that every other program's translation stays as it is.
+ pub(super) fn with_made<R>(f: impl FnOnce() -> R) -> R {
+-    let was = MADE.replace(true);
+-    let r = f();
+-    MADE.set(was);
+-    r
++    crate::scope::with_cell(&MADE, true, f)
+ }
+ 
+ /// Whether [`with_made`] holds on this thread.
+@@ -3005,10 +3002,7 @@ pub(super) fn made_on() -> bool {
+ /// depend on the other half. Those rules are only on here, so every other program is lowered
+ /// as before.
+ pub(super) fn with_console_branches<R>(f: impl FnOnce() -> R) -> R {
+-    let was = CONSOLE_BRANCHES.replace(true);
+-    let r = f();
+-    CONSOLE_BRANCHES.set(was);
+-    r
++    crate::scope::with_cell(&CONSOLE_BRANCHES, true, f)
+ }
+ 
+ /// As [`with_local_waves`], with every other use of a lane mask as a number
+@@ -3019,10 +3013,7 @@ pub(super) fn with_console_branches<R>(f: impl FnOnce() -> R) -> R {
+ /// thread group gets per-half results. The last resort for programs that
+ /// do not translate otherwise.
+ pub(super) fn with_local_waves_any<R>(f: impl FnOnce() -> R) -> R {
+-    let was = LOCAL_ANY.replace(true);
+-    let r = with_local_waves(f);
+-    LOCAL_ANY.set(was);
+-    r
++    crate::scope::with_cell(&LOCAL_ANY, true, || with_local_waves(f))
+ }
+ 
+ /// Runs `f` with (`on`) the LDS reads of lanes outside EXEC kept inside the group's memory:
+@@ -3031,10 +3022,7 @@ pub(super) fn with_local_waves_any<R>(f: impl FnOnce() -> R) -> R {
+ /// [`super::by_hash::idle_lds_reads`] names, so that every other program is lowered as
+ /// before.
+ pub(super) fn with_idle_lds_reads<R>(on: bool, f: impl FnOnce() -> R) -> R {
+-    let was = IDLE_LDS_READS.replace(on);
+-    let r = f();
+-    IDLE_LDS_READS.set(was);
+-    r
++    crate::scope::with_cell(&IDLE_LDS_READS, on, f)
+ }
+ 
+ /// Runs `f` with console wave64 programs on 32-lane hosts lowered with each
+@@ -3054,10 +3042,7 @@ pub(super) fn with_idle_lds_reads<R>(on: bool, f: impl FnOnce() -> R) -> R {
+ /// say, with one wave per thread group) gets its half's result. It is used
+ /// only for programs that do not translate otherwise.
+ pub(super) fn with_local_waves<R>(f: impl FnOnce() -> R) -> R {
+-    let was = LOCAL_WAVES.replace(true);
+-    let r = f();
+-    LOCAL_WAVES.set(was);
+-    r
++    crate::scope::with_cell(&LOCAL_WAVES, true, f)
+ }
+ 
+ /// The refusal of a descriptor load that no instruction uses.
+@@ -3074,10 +3059,7 @@ thread_local! {
+ /// harmless where nothing needs its dwords, and those programs must keep translating as
+ /// they did.
+ pub(super) fn with_measured_descriptors<R>(f: impl FnOnce() -> R) -> R {
+-    let was = MEASURED.replace(true);
+-    let r = f();
+-    MEASURED.set(was);
+-    r
++    crate::scope::with_cell(&MEASURED, true, f)
+ }
+ 
+ thread_local! {
+@@ -3113,10 +3095,7 @@ pub(super) fn with_kills_going_on<R>(f: impl FnOnce() -> R) -> R {
+ /// depth-tested before it runs (a killed pixel must not write depth or
+ /// stencil). Every other translation is as before.
+ pub(super) fn with_quad_mask<R>(f: impl FnOnce() -> R) -> R {
+-    let was = QUAD_MASK.replace(true);
+-    let r = f();
+-    QUAD_MASK.set(was);
+-    r
++    crate::scope::with_cell(&QUAD_MASK, true, f)
+ }
+ 
+ /// Runs `f` with console wave64 compute programs lowered as for a host of 64-lane waves and
+@@ -3125,10 +3104,7 @@ pub(super) fn with_quad_mask<R>(f: impl FnOnce() -> R) -> R {
+ /// For the program as the console runs it (every branch on a lane mask taken by the wave,
+ /// [`crate::structure::structure_wide`]); other programs are refused by the rewrite.
+ pub(super) fn with_lane_pairs<R>(f: impl FnOnce() -> R) -> R {
+-    let was = LANE_PAIRS.replace(true);
+-    let r = f();
+-    LANE_PAIRS.set(was);
+-    r
++    crate::scope::with_cell(&LANE_PAIRS, true, f)
+ }
+ 
+ /// Whether an instruction of this name samples with implicit derivatives, which the console
+diff --git a/crates/larp-shader/src/emit/meshexact.rs b/crates/larp-shader/src/emit/meshexact.rs
+index 1f85543..629981c 100644
+--- a/crates/larp-shader/src/emit/meshexact.rs
++++ b/crates/larp-shader/src/emit/meshexact.rs
+@@ -101,10 +101,7 @@ pub(super) fn forced() -> bool {
+ /// Runs `f` with lowerings on this thread in mode `m` (verify's second,
+ /// exact lowering).
+ pub(super) fn with_mode<R>(m: MeshExact, f: impl FnOnce() -> R) -> R {
+-    let was = FORCE.replace(Some(m));
+-    let r = f();
+-    FORCE.set(was);
+-    r
++    crate::scope::with_cell(&FORCE, Some(m), f)
+ }
+ 
+ /// Where the counts are and where the call goes.
+diff --git a/crates/larp-shader/src/ir.rs b/crates/larp-shader/src/ir.rs
+index 79ee47f..69b6e9d 100644
+--- a/crates/larp-shader/src/ir.rs
++++ b/crates/larp-shader/src/ir.rs
+@@ -1093,11 +1093,15 @@ pub(crate) fn stall_guard_off() -> bool {
+ }
+ 
+ pub(crate) fn without_stall_guard<R>(f: impl FnOnce() -> R) -> (R, bool) {
+-    let before = STALL_GUARD_OFF.replace(true);
+-    let wide = STILL_WIDE.replace(false);
+-    let r = f();
+-    STALL_GUARD_OFF.set(before);
+-    (r, STILL_WIDE.replace(wide))
++    let mut wide = false;
++    let r = crate::scope::with_cell(&STALL_GUARD_OFF, true, || {
++        crate::scope::with_cell(&STILL_WIDE, false, || {
++            let r = f();
++            wide = STILL_WIDE.get();
++            r
++        })
++    });
++    (r, wide)
+ }
+ 
+ pub(crate) fn note_still_wide() {
+@@ -1114,18 +1118,12 @@ pub(crate) fn loops_open() -> bool {
+ 
+ /// Runs `f` with [`loops_open`] for the program being translated on this thread.
+ pub(crate) fn with_loops_open<R>(on: bool, f: impl FnOnce() -> R) -> R {
+-    let before = LOOPS_OPEN.replace(on);
+-    let r = f();
+-    LOOPS_OPEN.set(before);
+-    r
++    crate::scope::with_cell(&LOOPS_OPEN, on, f)
+ }
+ 
+ /// Runs `f` with [`gone_on`] for the program being translated on this thread.
+ pub(crate) fn with_gone<R>(on: bool, f: impl FnOnce() -> R) -> R {
+-    let before = GONE.replace(on);
+-    let r = f();
+-    GONE.set(before);
+-    r
++    crate::scope::with_cell(&GONE, on, f)
+ }
+ 
+ /// The natural loops of a reducible graph: per header, the blocks of its loop (the header,
+diff --git a/crates/larp-shader/src/lib.rs b/crates/larp-shader/src/lib.rs
+index c44891d..3541bcb 100644
+--- a/crates/larp-shader/src/lib.rs
++++ b/crates/larp-shader/src/lib.rs
+@@ -15,6 +15,7 @@ pub mod io;
+ pub mod ir;
+ pub mod native;
+ pub mod resource;
++pub(crate) mod scope;
+ pub mod spill;
+ pub mod structure;
+ 
+@@ -87,6 +88,7 @@ pub fn sources() -> &'static [&'static str] {
+         include_str!("lib.rs"),
+         include_str!("native.rs"),
+         include_str!("resource.rs"),
++        include_str!("scope.rs"),
+         include_str!("spill.rs"),
+         include_str!("structure.rs"),
+     ]
+diff --git a/crates/larp-shader/src/scope.rs b/crates/larp-shader/src/scope.rs
+new file mode 100644
+index 0000000..1054394
+--- /dev/null
++++ b/crates/larp-shader/src/scope.rs
+@@ -0,0 +1,69 @@
++//! A thread-local switch set for the length of a closure, and put back even when the closure
++//! unwinds.
++//!
++//! The translator's modes (`emit::lower::with_quad_mask`, `ir::with_gone`,
++//! `structure::without_live_quads` and the rest) are thread-local cells that one translation
++//! turns on around its lowering. They used to be put back by the line after the call, which a
++//! panic skips: the pipeline worker catches the panic and takes its next job, and every later
++//! shader on that thread was then lowered in the mode the panicked one left on (a quad mask
++//! variant's kill, local waves, a stall guard left out), with nothing to say so. The value is
++//! put back from a guard's `Drop` instead (larp main cf0996a2, #1586).
++
++use std::cell::Cell;
++use std::thread::LocalKey;
++
++/// Puts `value` back into `cell` when dropped, on return or on unwind.
++struct Restore<'a, T: Copy> {
++    cell: &'a Cell<T>,
++    value: T,
++}
++
++impl<T: Copy> Drop for Restore<'_, T> {
++    fn drop(&mut self) {
++        self.cell.set(self.value);
++    }
++}
++
++/// Runs `f` with the thread-local `key` set to `value`, and its previous value back
++/// afterwards, even when `f` unwinds.
++pub(crate) fn with_cell<T: Copy + 'static, R>(
++    key: &'static LocalKey<Cell<T>>,
++    value: T,
++    f: impl FnOnce() -> R,
++) -> R {
++    key.with(|cell| {
++        let previous = cell.replace(value);
++        let _restore = Restore { cell, value: previous };
++        f()
++    })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    thread_local! {
++        static FLAG: Cell<bool> = const { Cell::new(false) };
++    }
++
++    #[test]
++    fn restores_the_previous_value_after_unwind() {
++        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++            with_cell(&FLAG, true, || panic!("test unwind"));
++        }));
++        assert!(result.is_err());
++        assert!(!FLAG.get());
++    }
++
++    #[test]
++    fn restores_nested_values_after_unwind() {
++        with_cell(&FLAG, true, || {
++            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                with_cell(&FLAG, false, || panic!("nested test unwind"));
++            }));
++            assert!(result.is_err());
++            assert!(FLAG.get());
++        });
++        assert!(!FLAG.get());
++    }
++}
+diff --git a/crates/larp-shader/src/structure.rs b/crates/larp-shader/src/structure.rs
+index a2afb98..3f0d227 100644
+--- a/crates/larp-shader/src/structure.rs
++++ b/crates/larp-shader/src/structure.rs
+@@ -742,10 +742,7 @@ thread_local! {
+ /// lane-mask branch is taken ([`Atom::QuadLive`] not made): for a program whose form with
+ /// them going on with their quad does not translate.
+ pub fn without_live_quads<T>(f: impl FnOnce() -> T) -> T {
+-    let was = LIVE_QUADS.replace(false);
+-    let r = f();
+-    LIVE_QUADS.set(was);
+-    r
++    crate::scope::with_cell(&LIVE_QUADS, false, f)
+ }
+ 
+ /// Builds the per-lane form of `program`.
