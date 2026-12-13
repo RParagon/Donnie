@@ -22,6 +22,36 @@ O código vem do upstream (github.com/larpcity/larp). Se ele não responder, vem
 launcher guarda (`larp-repositorio.bundle`, release `larp-v1.3.1-rc.4`; as tags de release candidate não estão em
 nenhum branch, então o pin diz a ref). Os pacotes FULL vêm dos backups do launcher.
 
+## 1.2.0: o conserto do larp para a `+0x2279daa`
+
+A mudança da 1.2.0 é a nº 11 (nº 10 na série AMD): o conserto de raiz que o larp publicou em 13/12/2026 para a queda
+mais comum do larp e do Alpha (larp main `1543b9a6`, pull request 2203, do Gauss999, com a correção das páginas pequenas
+do Gevroska), trazido para a base v1.3.1-rc.4.
+
+A `+0x2279daa` é o próprio jogo parando (um `int3`) quando acha que o streaming travou: com o orçamento de texturas
+baixado (pelo launcher ou pelo automático das placas de menos de 10 GiB), o jogo segura a partida até chegar o que está
+em volta de um ponto (uma pausa própria dele, o bit 1 de `g_sys_pause_q`), mas o pool está cheio do que ele não pode
+devolver, nada novo entra e ele desiste. Agora, **só durante essa pausa**, o pedido que o orçamento baixo recusaria
+aumenta o orçamento (o que precisa e mais 64 MiB), até o que o pool usa mais o espaço livre que a placa ainda tem, e
+nunca acima do orçamento do próprio jogo. A cada olhada na placa esse teto só pode baixar. Acabou a pausa, o orçamento
+volta ao baixo conforme o uso cai. Fora da pausa nada muda. Sem números da placa (o Windows não informa), nada é emprestado.
+
+Ela substitui o empréstimo antigo da nº 1 (`DONNIE_ALPHA_PAUSE_LOAN`, desligado desde a 1.0.1): aquele olhava se o jogo
+estava num menu ou no mapa, não a pausa em que a queda acontece, e emprestava 384 MiB fixos sem olhar a placa. A chave
+antiga deixa de existir; a parte das categorias pequenas da nº 1 (`DONNIE_ALPHA_STREAM_SMALL`) continua igual.
+
+**Ligada.** Para desligar: `DONNIE_ALPHA_STREAM_LEND=0`.
+
+**Testado:** as duas séries aplicam com `git am` e as duas árvores passam no `cargo check --target
+x86_64-pc-windows-msvc` com os testes. Os testes do larp vêm junto; aqui só rodaram os três de funções puras (o
+resto precisa de Windows). **Nada foi testado em jogo.**
+
+**Como julgar:** nas placas de 6 e 8 GB, a 1.2.0 contra a 1.1.0, nos mesmos PCs: a `+0x2279daa` por partida (deve
+cair muito), as partidas de 10 minutos ou mais e o "device removed" (se subir, o empréstimo está apertando a placa:
+`DONNIE_ALPHA_STREAM_LEND=0` volta atrás sem versão nova). No log, as linhas "streamed memory: the title holds the game
+for the streaming around a point" mostram cada pausa em que houve empréstimo. Os shaders **não** são refeitos ao
+atualizar da 1.1.0 (o tradutor não mudou).
+
 ## 1.1.0: o melhor do larp, do Clancy e do VODKA
 
 Como foi escolhido (painel do Launcher do Rafa, 7 dias até 11/12/2026, e o código dos três, dos backups do launcher):
@@ -38,7 +68,7 @@ Como foi escolhido (painel do Launcher do Rafa, 7 dias até 11/12/2026, e o cód
   dezenas de otimizações, que não dá para trazer uma a uma sem teste em jogo. Dele vem a ideia de segurar a compilação
   quando a memória do Windows acaba; e ele tem a mesma troca dos laços de zeragem do Clancy, ligada por padrão.
 
-Uma mudança de comportamento por versão, cada uma com a sua chave. Na 1.1.0 a mudança é o orçamento de texturas (nº 8).
+Uma mudança de comportamento por versão, cada uma com a sua chave. Na 1.1.0 a mudança é o orçamento de texturas (nº 8); na 1.2.0, o empréstimo na pausa do streaming (nº 11).
 As outras duas novidades de comportamento (nº 7 e nº 10) vêm **desligadas** e ligam pelas opções do launcher, para o
 painel medir cada uma (`/api/opcoes`) antes de virarem padrão numa versão seguinte.
 
@@ -55,7 +85,7 @@ com `git am` em ordem. A numeração abaixo é a da série NVIDIA; a AMD não te
 
 | # | Mudança | Por quê | Padrão e chave |
 |---|---|---|---|
-| 1 | Memória em streaming: categorias pequenas (até 32 MiB) mantêm o orçamento, e o jogo pausado pode passar de um orçamento baixo em até 384 MiB (do larp-amd do iceboerg00, 730235c) | `+0x2279daa`, a queda mais comum | **desligada desde a 1.0.1**; para ligar: `DONNIE_ALPHA_STREAM_SMALL=1`, `DONNIE_ALPHA_PAUSE_LOAN=1` |
+| 1 | Memória em streaming: categorias pequenas (até 32 MiB) mantêm o orçamento (do larp-amd do iceboerg00, 730235c). O empréstimo no menu pausado que vinha junto saiu na 1.2.0: a nº 11 o substitui | `+0x2279daa`, a queda mais comum | **desligada desde a 1.0.1**; para ligar: `DONNIE_ALPHA_STREAM_SMALL=1` |
 | 2 | AMD: no máximo 8 compiladores de pipeline por padrão, também com o jogo no menu (só na série NVIDIA) | quedas no compilador do driver AMD com muitas pipelines ao mesmo tempo | ligada; `DONNIE_ALPHA_AMD_WORKERS=0`; `LARP_PRELOAD_THREADS` continua mandando |
 | 3 | Proteção (SEH) em volta do `Create*PipelineState` do driver: uma pipeline que derruba o compilador é recusada, e o jogo segue (iceboerg00, fdfe2bd) | `amdxc64.dll+0x861b9f` | ligada nas AMD; `LARP_COMPILER_GUARD=0` |
 | 4 | Orçamento de posicionamento reservado de forma atômica (iceboerg00, b53f699e) | duas threads podiam passar do orçamento ao mesmo tempo | correção pura |
@@ -65,7 +95,8 @@ com `git am` em ordem. A numeração abaixo é a da série NVIDIA; a AMD não te
 | 8 | **(1.1.0, do Clancy, dc2c93f)** Orçamento de texturas automático pelo tamanho da placa: 2300 MB nas de menos de 7 GiB e 2800 MB nas de menos de 10 GiB, no lugar de um terço da placa (uns 1745 MB e 2400 MB) | ver "O orçamento de texturas" abaixo | **ligada: é a mudança da 1.1.0**; `DONNIE_ALPHA_STREAM_AUTO=third` volta ao terço |
 | 9 | **(1.1.0, do Clancy, 1fcac45 e 3536414)** Fim de jogo: um `WM_CLOSE` direto (Finalizar tarefa, fechar pelo Alt+Tab) encerra o jogo como o botão de fechar; a limpeza do fim leva no máximo 5 s e o processo acaba no máximo 15 s depois | o processo ficava aberto sem janela, e o launcher seguia dizendo que o jogo estava aberto | correção pura |
 | 10 | **(1.1.0, ideia do VODKA, 5120b1b)** Com o jogo parado no menu fazendo os shaders e a memória do Windows (commit) abaixo de 4 GiB, só dois compiladores seguem; os outros esperam (no máximo 15 s por pipeline) até voltar a 6 GiB. Usa a leitura que o larp já faz, que conta o quanto o arquivo de paginação ainda cresce | "memory allocation of N bytes failed" e saídas `0xC0000409` durante a compilação em PCs com muitos núcleos e pouca memória | **desligada**; para ligar: `DONNIE_ALPHA_COMPILE_GUARD=1` |
-| 11 | Visual do Donnie no menu F10 (painel ameixa, faixa rosa e laranja, título "DONNIE ALPHA"), na janela, no log e no terminal; abre pelo Launcher do Rafa (`LAUNCHERDORAFA_DONNIE=1`, ou `DONNIE_DEV=1`) | identidade do Donnie; erros do Alpha separados dos do larp no painel | — |
+| 11 | **(1.2.0, do larp main 1543b9a6, pull request 2203)** Durante a pausa em que o jogo espera o streaming em volta de um ponto, o orçamento baixado empresta o que falta (mais 64 MiB), até o uso do pool mais o espaço livre da placa e nunca acima do orçamento do jogo; acabou a pausa, volta ao baixo. Substitui o empréstimo antigo da nº 1. Ver "1.2.0" acima | `+0x2279daa`: o próprio jogo para achando que o streaming travou (larp issue 1523) | **ligada: é a mudança da 1.2.0**; `DONNIE_ALPHA_STREAM_LEND=0` desliga |
+| 12 | Visual do Donnie no menu F10 (painel ameixa, faixa rosa e laranja, título "DONNIE ALPHA"), na janela, no log e no terminal; abre pelo Launcher do Rafa (`LAUNCHERDORAFA_DONNIE=1`, ou `DONNIE_DEV=1`) | identidade do Donnie; erros do Alpha separados dos do larp no painel | — |
 
 ### O orçamento de texturas (a mudança da 1.1.0)
 
